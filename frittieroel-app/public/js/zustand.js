@@ -353,12 +353,23 @@ export class Zustand extends EventTarget {
     }
     this.#laedt = (async () => {
       let ok = false;
+      let aelter = 0;
       try {
         do {
           this.#nochmalLaden = false;
           const state = await this.#api.state();
           if (!istState(state)) throw fehlerMitText('Der Server hat unerwartete Daten geliefert.');
-          this.#setzeServer(state);
+          // Wettlauf: Während die Anfrage unterwegs war, kam über den Ereignis-Kanal schon eine neuere
+          // Änderung an. Die ältere Antwort darf sie nicht wieder überschreiben -> einmal neu holen.
+          // (Bleibt die Revision auch dann kleiner, wurde der Server zurückgesetzt: dann gilt sein Stand.)
+          if (this.server && !this.ausCache && state.rev < this.server.rev && aelter < 1) {
+            aelter += 1;
+            this.#nochmalLaden = true;
+            continue;
+          }
+          // Unverändert (gleiche Revision)? Dann denselben Stand behalten – so zeichnet die Oberfläche
+          // beim regelmässigen Auffrischen nichts neu und kein Antippen geht verloren.
+          if (!this.#istUnveraendert(state)) this.#setzeServer(state);
           this.#setzeOnline(true);
           this.#merkeAbgleich();
           ok = true;
@@ -375,6 +386,21 @@ export class Zustand extends EventTarget {
       return ok;
     })();
     return this.#laedt;
+  }
+
+  /**
+   * Entspricht ein frisch geladener Stand dem vorhandenen? Jede Änderung auf dem Server erhöht die
+   * Revision; Einstellungen und Server-Angaben werden zusätzlich verglichen, weil sie sich bei einem
+   * Neustart des Servers (andere Umgebungsvariablen) ohne neue Revision ändern können.
+   */
+  #istUnveraendert(state) {
+    const alt = this.server;
+    if (!alt || this.ausCache || alt.rev !== state.rev) return false;
+    return alt.messungen.length === state.messungen.length &&
+      alt.oelwechsel.length === state.oelwechsel.length &&
+      JSON.stringify(alt.einstellungen) === JSON.stringify(state.einstellungen) &&
+      JSON.stringify(alt.fritteusen) === JSON.stringify(state.fritteusen) &&
+      JSON.stringify(alt.server ?? null) === JSON.stringify(state.server ?? null);
   }
 
   /** Übernimmt das Ergebnis einer eigenen Änderung, falls es nicht schon über SSE angekommen ist. */

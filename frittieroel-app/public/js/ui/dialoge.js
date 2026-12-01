@@ -117,9 +117,11 @@ export async function dialogZuordnen(app, wert) {
 
 /**
  * Die Werte sind abgerissen, ohne dass ein Endwert erkennbar war.
- * @returns {Promise<string|null>} id der Fritteuse, für die gespeichert werden soll, oder null
+ * @returns {{ergebnis: Promise<string>, schliessen: () => void}}
+ *   ergebnis: 'f:<id>' (für diese Fritteuse speichern) | 'verwerfen' | 'ueberholt'
+ *   schliessen(): Die Frage hat sich erledigt (die Messung läuft weiter) -> Ergebnis 'ueberholt'
  */
-export async function dialogAbbruch(app, wert) {
+export function dialogAbbruch(app, wert) {
   let d;
   const auswahl = fritteusenAuswahl(app, app.aktuelleFritteuseId(), { testid: 'abbruch-fritteuse' });
   const speichern = knopf('', { art: 'primaer', testid: 'abbruch-speichern', onclick: () => d.schliessen(`f:${auswahl.value}`) });
@@ -142,8 +144,10 @@ export async function dialogAbbruch(app, wert) {
     ],
     fuss: [knopf('Verwerfen', { testid: 'abbruch-verwerfen', onclick: () => d.schliessen('verwerfen') }), speichern],
   });
-  const ergebnis = await d.geschlossen;
-  return ergebnis.startsWith('f:') ? ergebnis.slice(2) : null;
+  return {
+    ergebnis: d.geschlossen.then((e) => (e.startsWith('f:') || e === 'ueberholt' ? e : 'verwerfen')),
+    schliessen: () => d.schliessen('ueberholt'),
+  };
 }
 
 // ---------------------------------------------------------------- Messwert von Hand erfassen

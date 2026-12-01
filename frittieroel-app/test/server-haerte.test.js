@@ -420,7 +420,7 @@ test('Sitzungen: abgelaufene und unbekannte Sitzungen gelten nicht, beschädigte
 
 test('Wiederverwendete Verbindungen: ein ungelesener Body wird nie als zweite Anfrage gedeutet', async (t) => {
   const s = await start(t, { zugangscode: 'Fritten-2026' });
-  // Der Body sieht aus wie eine Anfrage nach dem Backup – er darf nicht ausgeführt werden.
+  // Der Body sieht aus wie eine eigene Anfrage – er darf nicht ausgeführt werden.
   const versteckt = 'GET /api/health HTTP/1.1\r\nHost: x\r\n\r\n';
   const danach = 'GET /api/session HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n';
   const laenge = `Content-Length: ${versteckt.length}\r\n`;
@@ -585,7 +585,6 @@ test('schliessen(): schnell trotz offener Verbindungen, mehrfach aufrufbar, dana
   assert.equal(erste.kopf['keep-alive'], 'timeout=65');
   const strom = await oeffneStrom(s.url);
   await warteBis(() => strom.ereignisse.length > 0);
-  // eine halb gesendete Anfrage (nur Kopfzeilen) gilt als unbeschäftigt genug, um sie nach der Frist zu kappen
   const t0 = performance.now();
   const [a, b] = [s.schliessen(), s.schliessen()];
   assert.equal(a, b, 'derselbe Vorgang');

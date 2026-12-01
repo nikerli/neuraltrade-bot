@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   anDerReihe, Messablauf, baueMessung, baueOelwechsel, quelleFuer, werteText, meldungGespeichert,
   alarmText, warnungText, lokalUeberschritten, fortschritt, gleicheZuordnung, pruefungNoetig,
-  zuordnungText, zeitAusEingabe, pruefeHandwerte, zuordnungVerfehlt,
+  zuordnungText, zeitAusEingabe, pruefeHandwerte,
 } from '../public/js/messablauf.js';
 import { fritteusenStatus } from '../public/js/shared/status.js';
 import { fuerDatetimeLocal } from '../public/js/shared/zeit.js';
@@ -264,33 +264,4 @@ test('pruefeHandwerte: TPM Pflicht 0–40, Temperatur freiwillig 40–200, Komma
   assert.ok(pruefeHandwerte('-1', '').fehler);
   assert.ok(pruefeHandwerte('20', '39.9').fehler);
   assert.ok(pruefeHandwerte('20', '201').fehler);
-});
-
-// ---------------------------------------------------------------- Sicherheitsnetz Kanalzuordnung
-
-test('zuordnungVerfehlt: gespeicherte Zuordnung nennt Kanäle, die das Gerät nicht sendet', () => {
-  const t = 1_000_000;
-  const kanal = (id, wert, extra = {}) => ({ schluessel: `Measurement.Values#${id}`, name: 'Measurement.Values', id, wert, status: 0x0100, t, ...extra });
-  const benannt = (name, wert, extra = {}) => ({ schluessel: name, name, id: null, wert, status: 0x0100, t, ...extra });
-  const fremd = { tpm: 'Foo#1', temp: 'Foo#2', bestaetigt: true };
-  const passend = { tpm: 'Measurement.Values#65', temp: 'Measurement.Values#3', bestaetigt: true };
-  const werte = [kanal(65, 18.5), kanal(3, 172), kanal(38, 87, { status: 0 })];
-
-  // Messwerte kommen an, aber auf anderen Kanälen als gespeichert -> verfehlt
-  assert.equal(zuordnungVerfehlt(werte, fremd, t + 500), true);
-  assert.equal(zuordnungVerfehlt([benannt('TPM', 18.5), benannt('Temperature', 172)], fremd, t + 500), true);
-  // passende Zuordnung, keine Zuordnung oder gar keine Werte -> alles in Ordnung
-  assert.equal(zuordnungVerfehlt(werte, passend, t + 500), false);
-  assert.equal(zuordnungVerfehlt(werte, null, t + 500), false);
-  assert.equal(zuordnungVerfehlt([], fremd, t + 500), false);
-  assert.equal(zuordnungVerfehlt(undefined, fremd, t + 500), false);
-  // ein zugeordneter Kanal wurde irgendwann gemeldet (auch als «kein Wert») -> Zuordnung gehört zu diesem Gerät
-  assert.equal(zuordnungVerfehlt([...werte, { schluessel: 'Foo#1', name: 'Foo', id: 1, wert: 0, status: 0x0800, t: t - 60000 }], fremd, t + 500), false);
-  // veraltete Werte, «kein Messwert» und nur ein Wertebereich zählen nicht als laufende Messung
-  assert.equal(zuordnungVerfehlt(werte, fremd, t + 60000), false);
-  assert.equal(zuordnungVerfehlt([kanal(65, 0, { status: 0x0800 }), kanal(3, 0, { status: 0x0800 }), kanal(38, 87, { status: 0 })], fremd, t + 500), false);
-  assert.equal(zuordnungVerfehlt([kanal(65, 18.5), kanal(66, 20.1)], fremd, t + 500), false);
-  // Batterie, Grenzwerte und Ähnliches sind keine Messwerte: Batterie 87 % + Alarmgrenze 24 % lösen nichts aus
-  assert.equal(zuordnungVerfehlt([kanal(38, 87, { status: 0 }), kanal(39, 24)], fremd, t + 500), false);
-  assert.equal(zuordnungVerfehlt([benannt('Battery', 87), benannt('AlarmLimit', 24)], fremd, t + 500), false);
 });

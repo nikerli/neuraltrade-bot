@@ -195,6 +195,24 @@ test('Reihenfolge von Hand wechseln; Messung ohne offene Fritteuse wird nachgefr
   assert.deepEqual(a.fehler, []);
 });
 
+test('Passt die gemerkte Kanalzuordnung nicht zum Messgerät, kommt die Messung trotzdem an', { skip: ohnePlaywright, timeout: 90000 }, async () => {
+  const { url } = await neuerServer();
+  const a = await handy(url, { simulator: true });
+  await verbinde(a.seite);
+  // Erste Messung: Kanäle werden erkannt und gemerkt (Kanal-Liste)
+  await messe(a.seite, { tpm: 18.5, temp: 172.0, modus: 'einzelwert' });
+  await a.seite.waitForSelector(karte('f1', '[data-status="erledigt"]'), T);
+  // Zweite Messung kommt auf ganz anderen Kanälen (benannte Einzelwerte) – wie bei einem anderen Gerät
+  await messe(a.seite, { tpm: 20.5, temp: 168.4, modus: 'benannt' });
+  await a.seite.waitForSelector(karte('f2', '[data-status="erledigt"]'), T);
+  assert.match(await a.seite.textContent(`${karte('f2')} [data-testid="wert-tpm"]`), /20\.5/);
+  assert.match(await a.seite.textContent(`${karte('f2')} [data-testid="wert-temp"]`), /168\.4/);
+  await a.seite.waitForSelector('[data-testid="banner-pruefen"]', T); // neu erkannt -> einmal prüfen lassen
+  const s = await warteAufZustand(url, (z) => z.messungen.length === 2, 'zwei Messungen gespeichert');
+  assert.deepEqual(Object.fromEntries(s.messungen.map((m) => [m.fritteuseId, m.tpm])), { f1: 18.5, f2: 20.5 });
+  assert.deepEqual(a.fehler, []);
+});
+
 test('Ohne Verbindung zum Server geht keine Messung verloren', { skip: ohnePlaywright, timeout: 120000 }, async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'fk-e2e-'));
   aufraeumen.push(() => rm(dataDir, { recursive: true, force: true }));

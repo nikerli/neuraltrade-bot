@@ -166,42 +166,6 @@ export function zuordnungText(zuordnung) {
   return `TPM = ${zuordnung.tpm}, Temperatur = ${zuordnung.temp} (${zuordnung.bestaetigt ? 'bestätigt' : 'automatisch erkannt'})`;
 }
 
-// Status «kein Messwert» und Kanäle/Namen, die nie ein Messwert sind (wie in ble/testo-protokoll.js
-// und ble/kanal-zuordnung.js – hier wiederholt, weil dieses Modul ohne die Bluetooth-Schicht testbar bleibt).
-const STATUS_KEIN_WERT = 0x0800;
-const KEIN_MESSKANAL = new Set([0x26, 0x27, 0x31]);
-const KEIN_MESSNAME = /(batt|akku|rssi|signal|limit|alarm|grenz|ambient|intern|board|device|hold)/i;
-
-/**
- * Sicherheitsnetz: Sendet das Messgerät offensichtlich Messwerte, während die gespeicherte
- * Kanalzuordnung Kanäle nennt, die dieses Gerät gar nicht meldet? Dann käme still nie eine Messung an.
- *
- * true nur, wenn
- *   - keiner der beiden zugeordneten Kanäle seit dem Start je gemeldet wurde UND
- *   - gerade frische, gültige Werte im TPM-Bereich und im Temperaturbereich auf anderen Kanälen ankommen.
- *
- * @param {Array<{schluessel:string, name?:string, id?:number|null, wert:number, status?:number, t:number}>} letzteWerte
- *        geraet.letzteWerte()
- * @param {{tpm:string, temp:string}|null} zuordnung  Zuordnung, mit der das Messgerät gerade arbeitet
- * @param {number} jetzt     Zeit in ms
- * @param {number} [frischMs]
- */
-export function zuordnungVerfehlt(letzteWerte, zuordnung, jetzt, frischMs = 4000) {
-  if (!zuordnung || !zuordnung.tpm || !zuordnung.temp) return false;
-  const alle = Array.isArray(letzteWerte) ? letzteWerte : [];
-  if (alle.some((w) => w.schluessel === zuordnung.tpm || w.schluessel === zuordnung.temp)) return false;
-  const frisch = alle.filter((w) =>
-    jetzt - w.t <= frischMs &&
-    Number.isFinite(w.wert) &&
-    w.status !== STATUS_KEIN_WERT &&
-    !(w.id != null && KEIN_MESSKANAL.has(w.id)) &&
-    !(w.id == null && KEIN_MESSNAME.test(String(w.name ?? w.schluessel))));
-  const tpm = frisch.filter((w) => w.wert >= TPM_MIN && w.wert <= TPM_MAX);
-  const temp = frisch.filter((w) => w.wert >= TEMP_MIN && w.wert <= TEMP_MAX);
-  return tpm.length >= 1 && temp.length >= 1 &&
-    new Set([...tpm, ...temp].map((w) => w.schluessel)).size >= 2;
-}
-
 // ---------------------------------------------------------------- Ablauf
 
 /**

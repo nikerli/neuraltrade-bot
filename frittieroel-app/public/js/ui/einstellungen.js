@@ -97,6 +97,7 @@ export function erstelleEinstellungen(app, wurzel) {
 
   let entwurf = null;            // [{ id?, name }] – aktive Fritteusen in Anzeige-Reihenfolge
   let fritteusenSchmutzig = false;
+  let fritteusenGezeichnet = null; // Signatur des zuletzt aus dem Server-Stand gezeichneten Entwurfs
   const fritteusenListe = el('div', { class: 'fritteusen-liste' });
   const inaktivListe = el('div', { class: 'inaktiv-liste' });
   const fritteusenSpeichern = knopf('Speichern', { art: 'primaer', testid: 'fritteusen-speichern', onclick: speichereFritteusen });
@@ -257,6 +258,7 @@ export function erstelleEinstellungen(app, wurzel) {
   // ------------------------------------------------------------ Zugang / Hilfe
 
   const zugang = el('div');
+  let zugangGezeichnet = null; // zuletzt gezeichneter Zustand (mit/ohne Zugangscode)
   const version = el('p', { class: 'feld-hilfe', testid: 'app-version' });
 
   const HILFE_SCHRITTE = [
@@ -326,8 +328,14 @@ export function erstelleEinstellungen(app, wurzel) {
     if (!fritteusenSchmutzig || !entwurf) {
       const hatFokus = fritteusenListe.contains(document.activeElement);
       if (!hatFokus || !entwurf) {
-        entwurf = aktiveFritteusen(state).map((f) => ({ id: f.id, name: f.name }));
-        zeichneFritteusen();
+        const neu = aktiveFritteusen(state).map((f) => ({ id: f.id, name: f.name }));
+        // Nur bei einer Änderung neu aufbauen (sonst ginge ein gerade begonnenes Antippen verloren).
+        const signatur = JSON.stringify([neu, (state.fritteusen || []).filter((f) => f.aktiv === false).map((f) => [f.id, f.name])]);
+        if (!entwurf || signatur !== fritteusenGezeichnet) {
+          fritteusenGezeichnet = signatur;
+          entwurf = neu;
+          zeichneFritteusen();
+        }
       }
     }
     if (document.activeElement !== visumEingabe) {
@@ -347,13 +355,17 @@ export function erstelleEinstellungen(app, wurzel) {
     btZuruecksetzen.disabled = !zuordnung;
     demoSchalter.checked = app.simulatorAktiv;
 
-    setzeInhalt(zugang, state.server?.zugangscodeAktiv
+    const mitCode = !!state.server?.zugangscodeAktiv;
+    if (mitCode !== zugangGezeichnet) {
+      zugangGezeichnet = mitCode;
+      setzeInhalt(zugang, mitCode
       ? [
         el('p', { class: 'abschnitt-text' }, 'Die App ist mit einem Zugangscode geschützt. Dieses Gerät bleibt angemeldet, bis Sie sich abmelden.'),
         el('div', { class: 'knopf-zeile' }, knopf('Abmelden', { symbol: icon('abmelden'), testid: 'abmelden', onclick: () => app.abmelden() })),
       ]
       : el('div', { class: 'hinweis hinweis-warnung', testid: 'hinweis-zugangscode' }, icon('warnung'),
         el('p', null, 'Kein Zugangscode gesetzt – jede Person mit dem Link kann Daten sehen und ändern. Auf dem Server die Variable ZUGANGSCODE setzen.')));
+    }
 
     version.textContent = `Frittieröl-Kontrolle${state.server?.version ? ` · Version ${state.server.version}` : ''}`;
   }

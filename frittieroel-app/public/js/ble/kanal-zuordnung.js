@@ -7,9 +7,10 @@
 //   3. automatische Erkennung über die Wertebereiche (TPM 0–40 %, Öltemperatur 40–200 °C) –
 //      nur wenn sie EINDEUTIG ist. Sonst meldet die Klasse "unklar" und die App fragt nach.
 //
-// Passt eine gespeicherte Zuordnung nicht zum verbundenen Gerät (es kommen Messwerte, aber
-// keiner auf den gespeicherten Kanälen), wird nach kurzer Wartezeit neu erkannt – sonst
-// kämen still keine Messwerte mehr an (siehe pruefe()).
+// Passt eine gespeicherte Zuordnung nicht zum verbundenen Gerät (es kommen Messwerte, aber die
+// gespeicherten Kanäle bleiben davor und danach stumm), wird nach kurzer Wartezeit neu erkannt –
+// sonst kämen still keine Messwerte mehr an (siehe pruefe()). Das Ergebnis gilt wie jede
+// automatische Erkennung als unbestätigt; die App lässt es einmal mit der Geräteanzeige vergleichen.
 //
 // Reine Logik ohne Browser-Abhängigkeit.
 
@@ -25,6 +26,9 @@ const BATTERIE_KANAELE = new Set([0x26, 0x27, 0x31]);
 const TPM_BEREICH = [0, 40];
 const TEMP_BEREICH = [40, 200];
 
+// So lange nach der Wartezeit darf pruefe() eine Beobachtung noch auswerten (träger Zeitgeber im Hintergrund).
+const VERFALL_MS = 10000;
+
 const runde1 = (w) => Math.round(w * 10) / 10;
 const imBereich = (w, [a, b]) => w >= a && w <= b;
 
@@ -36,7 +40,7 @@ export class KanalZuordnung {
    * @param {number} opt.wechselMs so lange müssen fremde Werte ohne die gespeicherten Kanäle
    *                               eintreffen, bevor die Zuordnung neu erkannt wird
    */
-  constructor({ zuordnung = null, frischMs = 4000, wechselMs = 1500 } = {}) {
+  constructor({ zuordnung = null, frischMs = 4000, wechselMs = 2500 } = {}) {
     this.zuordnung = zuordnung && zuordnung.tpm && zuordnung.temp ? { ...zuordnung } : null;
     this.frischMs = frischMs;
     this.wechselMs = wechselMs;
@@ -88,54 +92,54 @@ export class KanalZuordnung {
 
     const { tpm: kTpm, temp: kTemp } = this.zuordnung;
     if (!geaendert.has(kTpm) && !geaendert.has(kTemp)) {
-      // Werte auf anderen Kanälen: merken, seit wann die gespeicherten Kanäle schweigen.
-      if (this.#gespeicherteKanaeleStumm(t)) {
-        if (this.fremdSeit == null && this.#kandidaten(t).some((e) => geaendert.has(e.schluessel))) this.fremdSeit = t;
-      } else {
-        this.fremdSeit = null;
+      // Werte nur auf anderen Kanälen. Schweigen die gespeicherten Kanäle schon länger, merken,
+      // seit wann das so ist – pruefe() entscheidet dann, ob die Zuordnung zu diesem Gerät passt.
+      if (this.fremdSeit == null &&
+          t - this.#zuletztGespeichert() >= this.wechselMs &&
+          this.#kandidaten(t).some((e) => geaendert.has(e.schluessel))) {
+        this.fremdSeit = t;
       }
       return ergebnis;
     }
-    this.fremdSeit = null;
+    this.fremdSeit = null; // die gespeicherten Kanäle leben -> Zuordnung gehört zu diesem Gerät
     return this.#messwert(ergebnis, t);
   }
 
   /**
-   * Regelmässig aufrufen (Zeitgeber). Erkennt die Zuordnung neu, wenn seit wechselMs Messwerte
-   * eintreffen, aber keiner auf den gespeicherten Kanälen. Ergebnis wie bei verarbeite().
+   * Regelmässig aufrufen (Zeitgeber). Erkennt die Zuordnung neu, wenn Messwerte eintreffen, die
+   * gespeicherten Kanäle aber seit wechselMs davor und danach stumm sind – die gespeicherte Zuordnung
+   * passt dann nicht zu diesem Gerät. Ergebnis wie bei verarbeite().
    */
   pruefe(t = Date.now()) {
     const ergebnis = {};
     if (!this.zuordnung || this.fremdSeit == null) return ergebnis;
-    if (!this.#gespeicherteKanaeleStumm(t)) { this.fremdSeit = null; return ergebnis; }
-    if (t - this.fremdSeit < this.wechselMs) return ergebnis;
+    const alter = t - this.fremdSeit;
+    if (alter < this.wechselMs) return ergebnis;
+    if (alter > this.wechselMs + VERFALL_MS) { this.fremdSeit = null; return ergebnis; } // zu alt (z.B. Handy im Standby)
 
-    const erkannt = this.#erkenne(t);
+    const seit = this.fremdSeit;
+    const erkannt = this.#erkenne(t, seit);
+    this.fremdSeit = null; // jede Beobachtung nur einmal auswerten; neue Werte starten sie neu
     if (erkannt.zuordnung) {
       this.zuordnung = erkannt.zuordnung;
-      this.fremdSeit = null;
       ergebnis.neuErkannt = { ...erkannt.zuordnung, ersetzt: true };
       return this.#messwert(ergebnis, t);
     }
-    if (erkannt.unklar) {
-      ergebnis.unklar = erkannt.unklar;
-      this.fremdSeit = t; // erst nach einer weiteren Wartezeit erneut melden
-      return ergebnis;
-    }
-    if (!this.#kandidaten(t).length) this.fremdSeit = null; // nichts Verwertbares mehr da
+    if (erkannt.unklar) ergebnis.unklar = erkannt.unklar;
     return ergebnis;
   }
 
-  #gespeicherteKanaeleStumm(t) {
-    const frisch = (k) => { const e = this.letzte.get(k); return !!e && t - e.t <= this.frischMs; };
-    return !frisch(this.zuordnung.tpm) && !frisch(this.zuordnung.temp);
+  /** Zeitpunkt, zu dem zuletzt einer der gespeicherten Kanäle gemeldet wurde (-Infinity: noch nie). */
+  #zuletztGespeichert() {
+    const zeit = (k) => this.letzte.get(k)?.t ?? -Infinity;
+    return Math.max(zeit(this.zuordnung.tpm), zeit(this.zuordnung.temp));
   }
 
   #messwert(ergebnis, t) {
     const eTpm = this.letzte.get(this.zuordnung.tpm);
     const eTemp = this.letzte.get(this.zuordnung.temp);
     if (!eTpm || !eTemp) return ergebnis;
-    if (t - eTpm.t > this.frischMs || t - eTemp.t > this.frischMs) return ergebnis; // Partner fehlt noch
+    if (Math.abs(eTpm.t - eTemp.t) > this.frischMs) return ergebnis; // Partner fehlt noch / gehört zu einer älteren Messung
 
     const keinWert = (e) => e.status === STATUS_KEIN_WERT || !Number.isFinite(e.wert);
     if (keinWert(eTpm) || keinWert(eTemp)) {
@@ -158,9 +162,10 @@ export class KanalZuordnung {
     return false;
   }
 
-  #kandidaten(t) {
+  /** @param {number|null} seit  nur Werte ab diesem Zeitpunkt (sonst: die letzten frischMs) */
+  #kandidaten(t, seit = null) {
     return [...this.letzte.values()].filter((e) =>
-      t - e.t <= this.frischMs &&
+      (seit == null ? t - e.t <= this.frischMs : e.t >= seit) &&
       Number.isFinite(e.wert) &&
       e.status !== STATUS_KEIN_WERT &&
       !NAME_HOLD.test(e.schluessel) &&
@@ -168,8 +173,8 @@ export class KanalZuordnung {
       !(e.id == null && NAME_IGNORIEREN.test(e.name)));
   }
 
-  #erkenne(t) {
-    const kandidaten = this.#kandidaten(t);
+  #erkenne(t, seit = null) {
+    const kandidaten = this.#kandidaten(t, seit);
     if (kandidaten.length < 2) return {};
 
     // Stufe 2: über den Namen (nur benannte Einzelwerte)

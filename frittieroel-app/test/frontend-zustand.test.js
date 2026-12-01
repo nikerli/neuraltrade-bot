@@ -668,3 +668,62 @@ test('Zustand: lange kein Lebenszeichen des Ereignis-Kanals -> die regelmässige
   assert.equal(ladungen(), start + 1);
   zustand.stoppe();
 });
+
+test('Zustand: eine ältere Antwort von /api/state überschreibt keine inzwischen eingetroffene Änderung', async () => {
+  const { zustand, api } = neuerZustand();
+  await zustand.starte();
+  api.ereignisse.aufBereit({ rev: 5 });
+  // Das Auffrischen ist unterwegs (Antwort mit Revision 5 steht noch aus) ...
+  let gibFrei;
+  const original = api.state;
+  let ersterAufruf = true;
+  api.state = async () => {
+    if (!ersterAufruf) return original();
+    ersterAufruf = false;
+    const alt = structuredClone(api.server);
+    await new Promise((r) => { gibFrei = r; });
+    api.aufrufe.push('state');
+    return alt;
+  };
+  const laeuft = zustand.auffrischen();
+  // ... da misst ein anderes Handy, und das Ereignis kommt vor der alten Antwort an.
+  const fremd = await api.messungAnlegen(messDaten('fremd-00001', 'f1'));
+  api.ereignisse.aufAenderung({ rev: fremd.rev, typ: 'messung', aktion: 'upsert', daten: fremd.messung });
+  assert.equal(zustand.state.messungen.length, 1);
+  gibFrei();
+  assert.equal(await laeuft, true);
+  assert.equal(zustand.state.messungen.length, 1, 'die Messung verschwindet nicht wieder');
+  assert.equal(zustand.state.rev, 6);
+  zustand.stoppe();
+});
+
+test('Zustand: wurde der Server zurückgesetzt (kleinere Revision), gilt nach erneutem Nachfragen sein Stand', async () => {
+  const { zustand, api } = neuerZustand();
+  await zustand.starte();
+  api.ereignisse.aufBereit({ rev: 5 });
+  const fremd = await api.messungAnlegen(messDaten('fremd-00001', 'f1'));
+  api.ereignisse.aufAenderung({ rev: fremd.rev, typ: 'messung', aktion: 'upsert', daten: fremd.messung });
+  assert.equal(zustand.state.messungen.length, 1);
+  api.server = serverState(2); // Daten auf dem Server neu aufgesetzt
+  const vorher = api.aufrufe.filter((a) => a === 'state').length;
+  assert.equal(await zustand.auffrischen(), true);
+  assert.equal(api.aufrufe.filter((a) => a === 'state').length, vorher + 2, 'einmal nachgefragt');
+  assert.equal(zustand.state.rev, 2);
+  assert.equal(zustand.state.messungen.length, 0);
+  zustand.stoppe();
+});
+
+test('Zustand: unveränderter Stand wird beim Auffrischen nicht ersetzt (kein unnötiges Neuzeichnen)', async () => {
+  const { zustand, api } = neuerZustand();
+  await zustand.starte();
+  api.ereignisse.aufBereit({ rev: 5 });
+  const vorher = zustand.state;
+  await zustand.auffrischen();
+  assert.equal(zustand.state, vorher, 'dasselbe Objekt');
+  // Eine Änderung ohne neue Revision (Server mit anderem Zugangsschutz neu gestartet) kommt trotzdem an.
+  api.server.server.zugangscodeAktiv = true;
+  await zustand.auffrischen();
+  assert.notEqual(zustand.state, vorher);
+  assert.equal(zustand.state.server.zugangscodeAktiv, true);
+  zustand.stoppe();
+});

@@ -4,7 +4,7 @@ import { erstelleApi } from './api.js';
 import { Zustand, neueId } from './zustand.js';
 import {
   Messablauf, baueMessung, baueOelwechsel, quelleFuer, meldungGespeichert, werteText,
-  gleicheZuordnung, pruefungNoetig, zuordnungVerfehlt,
+  gleicheZuordnung, pruefungNoetig,
 } from './messablauf.js';
 import { Messgeraet } from './ble/messgeraet.js';
 import { SimulatorBluetooth } from './ble/simulator.js';
@@ -210,6 +210,10 @@ const zuordnung = {
   beiErkannt(z) {
     this.imGeraet = { tpm: z.tpm, temp: z.temp };
     app.bt.kanaeleUnklar = false;
+    if (z.ersetzt) {
+      // Die gespeicherte Zuordnung nannte Kanäle, die dieses Messgerät nicht sendet (siehe ble/kanal-zuordnung.js).
+      app.toast('Die gespeicherte Kanalzuordnung passt nicht zu diesem Messgerät und wurde neu erkannt. Bitte die Werte einmal mit der Anzeige am Gerät vergleichen.', 'warnung', 12000);
+    }
     if (simulatorAktiv) {
       this.simLokal = { ...z, bestaetigt: speicher.getItem(SIM_BESTAETIGT) === schluessel(z) };
       zeichne();
@@ -287,27 +291,6 @@ const zuordnung = {
   },
 };
 app.zuordnung = zuordnung;
-
-/**
- * Sicherheitsnetz: Nennt die gespeicherte Zuordnung Kanäle, die dieses Messgerät gar nicht sendet,
- * kämen still keine Messungen an. Dann erkennt das Messgerät die Kanäle neu (zunächst nur auf diesem
- * Gerät; eine neu erkannte Zuordnung wird wie beim ersten Mal gespeichert und zur Prüfung vorgelegt).
- */
-function pruefeZuordnungPasst() {
-  if (app.bt.status !== 'verbunden' || !zuordnung.imGeraet) return;
-  if (!zuordnungVerfehlt(geraet.letzteWerte(), zuordnung.imGeraet, Date.now())) return;
-  geraet.protokoll.schreibe('info',
-    `Die gespeicherte Kanalzuordnung (TPM = ${zuordnung.imGeraet.tpm}, Temperatur = ${zuordnung.imGeraet.temp}) passt nicht zu den gemeldeten Kanälen – erkenne neu.`);
-  zuordnung.setzeImGeraet(null);
-  if (simulatorAktiv) zuordnung.simLokal = null;
-  app.toast('Die gespeicherte Kanalzuordnung passt nicht zu diesem Messgerät und wird neu erkannt. Falls kein Wert gespeichert wurde: bitte noch einmal messen.', 'warnung', 12000);
-  zeichne();
-}
-let zuordnungsWaechter = null;
-function ueberwacheZuordnung(an) {
-  if (an && !zuordnungsWaechter) zuordnungsWaechter = setInterval(pruefeZuordnungPasst, 1000);
-  if (!an && zuordnungsWaechter) { clearInterval(zuordnungsWaechter); zuordnungsWaechter = null; }
-}
 
 app.pruefungAntwort = async (stimmt) => {
   if (stimmt) {
@@ -486,7 +469,6 @@ geraet.addEventListener('status', (e) => {
     app.bt.antwortFehlt = false;
     app.bt.kanaeleUnklar = false;
   }
-  ueberwacheZuordnung(status === 'verbunden');
   if (hinweis) {
     app.bt.fehler = hinweis;
     app.toast(hinweis, 'warnung');
@@ -495,12 +477,14 @@ geraet.addEventListener('status', (e) => {
 });
 
 geraet.addEventListener('live', (e) => {
+  schliesseAbbruchFrage('Die Messung läuft weiter.');
   app.bt.live = { tpm: e.detail.tpm, temp: e.detail.temp };
   // Live-Werte ändern sich mehrmals pro Sekunde: nur die Zahlen ersetzen, nicht alles neu zeichnen.
   if (aktiverTab === 'heute' && !ansichten.heute.aktualisiereLive()) zeichne();
 });
 
 geraet.addEventListener('messung', (e) => {
+  schliesseAbbruchFrage();
   app.bt.live = null;
   const { tpm, temp, erkennung, zeit } = e.detail;
   warteschlange.push({ wert: { tpm, temp, erkennung, zeit: zeit instanceof Date ? zeit : new Date() }, quelle: quelleFuer(geraet.istSimulator) });
@@ -509,6 +493,7 @@ geraet.addEventListener('messung', (e) => {
 });
 
 geraet.addEventListener('bereit', (e) => {
+  schliesseAbbruchFrage();
   app.bt.live = null;
   if (e.detail?.abgebrochen) {
     app.toast('Messung nicht abgeschlossen – Fühler im Öl lassen, bis am Gerät «Auto-Hold» erscheint.', 'info');
@@ -516,20 +501,33 @@ geraet.addEventListener('bereit', (e) => {
   zeichne();
 });
 
-let abbruchOffen = false;
+// Rückfrage «Unvollständige Messung». Kommen währenddessen wieder Werte (die Messung läuft weiter),
+// wird sie abgeschlossen oder der Fühler herausgezogen, hat sich die Frage erledigt – sonst könnte
+// derselbe Tauchgang zweimal gespeichert werden.
+let abbruchDialog = null;
+function schliesseAbbruchFrage(meldung = null) {
+  if (!abbruchDialog) return;
+  abbruchDialog.schliessen();
+  if (meldung) app.toast(meldung, 'info');
+}
 geraet.addEventListener('abbruch', async (e) => {
-  if (abbruchOffen) return;
-  abbruchOffen = true;
+  if (abbruchDialog) return;
   app.bt.live = null;
   zeichne();
+  if (!zustand.geladen) { geraet.abbruchErledigt(false); return; }
   const wert = { tpm: e.detail.tpm, temp: e.detail.temp, zeit: new Date(), erkennung: 'abbruch' };
+  const frage = dialogAbbruch(app, wert);
+  abbruchDialog = frage;
+  let ergebnis;
   try {
-    const fritteuseId = zustand.geladen ? await dialogAbbruch(app, wert) : null;
-    if (fritteuseId) app.speichereMessung(fritteuseId, wert, quelleFuer(geraet.istSimulator));
-    geraet.abbruchErledigt(!!fritteuseId);
+    ergebnis = await frage.ergebnis;
   } finally {
-    abbruchOffen = false;
+    abbruchDialog = null;
   }
+  if (ergebnis === 'ueberholt') return; // die Erkennung im Messgerät läuft selbst weiter
+  const fritteuseId = ergebnis.startsWith('f:') ? ergebnis.slice(2) : null;
+  if (fritteuseId) app.speichereMessung(fritteuseId, wert, quelleFuer(geraet.istSimulator));
+  geraet.abbruchErledigt(!!fritteuseId);
 });
 
 geraet.addEventListener('zuordnung', (e) => {
