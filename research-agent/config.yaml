@@ -1,0 +1,39 @@
+# Konfiguration des Research-Agenten.
+# Der Agent darf diese Datei im Rahmen von RUNBOOK 7 selbst anpassen
+# (außer hard_limits). Du kannst sie jederzeit von Hand ändern.
+
+report_language: de
+
+user_context: >
+  Der Nutzer baut mit Claude / Claude Code eigene Projekte (u. a. dieses Repo:
+  ein regelbasierter Trading-Bot in Node.js mit Telegram-Alerts) und will
+  wöchentlich wissen, was sich rund um Claude getan hat und was er davon
+  konkret nutzen kann. Praxisnutzen schlägt Hype.
+
+tracks:
+  - id: claude-news
+    enabled: true
+    frage: Was hat Anthropic diese Woche veröffentlicht oder geändert (Modelle, Claude Code, API, Apps, Preise, Limits)?
+  - id: claude-praxis
+    enabled: true
+    frage: Welche Workflows, Tricks, Skills, MCP-Server, Prompts und Setups teilt die Community – und was davon ist belegt nützlich?
+  - id: agenten
+    enabled: true
+    frage: Was gibt es Neues beim Bau von KI-Agenten (Muster, Werkzeuge, Erfahrungsberichte, Fehlschläge)?
+  - id: stimmung
+    enabled: true
+    frage: Worüber beschwert oder freut sich die Community (Bugs, Limits, Qualitätsänderungen)? Nur mit mehreren unabhängigen Stimmen.
+  - id: trading-bots
+    enabled: false   # auf true setzen, wenn auch KI-/Algo-Trading-Themen gewünscht sind
+    frage: Was diskutieren Communities zu Algo-Trading-Bots, die für einen kleinen regelbasierten Bot relevant sind?
+
+budget:
+  scouts: 6                 # Standardanzahl paralleler Scouts
+  tool_calls_per_scout: 15  # Richtwert
+  max_followup_scouts: 3
+  quality_gate: 0.75        # Mindest-Gesamtnote des Judge
+
+hard_limits:                # vom Agenten NICHT änderbar
+  max_scouts: 10
+  max_tool_calls_per_scout: 30
+  max_total_agents_per_run: 16
