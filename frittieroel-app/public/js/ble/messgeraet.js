@@ -240,7 +240,11 @@ export class Messgeraet extends EventTarget {
     await this.#sendeStart('fortlaufend');
     if (veraltet()) return false;
 
-    this.#tick = setInterval(() => this.#verarbeiteEreignisse(this.#erkennung.tick(this.jetzt())), TICK_MS);
+    this.#tick = setInterval(() => {
+      const t = this.jetzt();
+      this.#verarbeiteZuordnung(this.#kanaele.pruefe(t), t);
+      this.#verarbeiteEreignisse(this.#erkennung.tick(t));
+    }, TICK_MS);
     this.#ueberwacheAntwort(nr, 'fortlaufend');
     return true;
   }
@@ -301,19 +305,23 @@ export class Messgeraet extends EventTarget {
       const n = dekodiere(frame);
       this.#protokolliere(n);
       if (n.art !== 'werte') continue;
-      const r = this.#kanaele.verarbeite(n, t);
-      if (r.neuErkannt) {
-        this.protokoll.schreibe('info', `Kanalzuordnung automatisch erkannt (${r.neuErkannt.art}): TPM = ${r.neuErkannt.tpm}, Temperatur = ${r.neuErkannt.temp}`);
-        this.#sende('zuordnung', { zuordnung: r.neuErkannt });
-      }
-      if (r.unklar && t - this.#letztesUnklar >= UNKLAR_ABSTAND_MS) {
-        this.#letztesUnklar = t;
-        this.protokoll.schreibe('info', 'Kanalzuordnung nicht eindeutig – Rückfrage nötig.');
-        this.#sende('unklar', { kandidaten: r.unklar });
-      }
-      if (r.ungueltig) this.#verarbeiteEreignisse(this.#erkennung.ungueltig(t));
-      if (r.messwert) this.#verarbeiteEreignisse(this.#erkennung.wert(r.messwert));
+      this.#verarbeiteZuordnung(this.#kanaele.verarbeite(n, t), t);
     }
+  }
+
+  #verarbeiteZuordnung(r, t) {
+    if (r.neuErkannt) {
+      const grund = r.neuErkannt.ersetzt ? 'Gespeicherte Kanalzuordnung passt nicht zu diesem Gerät – neu erkannt' : 'Kanalzuordnung automatisch erkannt';
+      this.protokoll.schreibe('info', `${grund} (${r.neuErkannt.art}): TPM = ${r.neuErkannt.tpm}, Temperatur = ${r.neuErkannt.temp}`);
+      this.#sende('zuordnung', { zuordnung: r.neuErkannt });
+    }
+    if (r.unklar && t - this.#letztesUnklar >= UNKLAR_ABSTAND_MS) {
+      this.#letztesUnklar = t;
+      this.protokoll.schreibe('info', 'Kanalzuordnung nicht eindeutig – Rückfrage nötig.');
+      this.#sende('unklar', { kandidaten: r.unklar });
+    }
+    if (r.ungueltig) this.#verarbeiteEreignisse(this.#erkennung.ungueltig(t));
+    if (r.messwert) this.#verarbeiteEreignisse(this.#erkennung.wert(r.messwert));
   }
 
   #protokolliere(n) {

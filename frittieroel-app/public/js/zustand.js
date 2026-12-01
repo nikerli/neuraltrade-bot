@@ -191,7 +191,7 @@ export class Zustand extends EventTarget {
   #sicht = null;
   #sichtBasis = null;
   #sichtOutbox = null;
-  #sendet = false;
+  #sendeLauf = null;
   #nochmalSenden = false;
   #laedt = null;
   #nochmalLaden = false;
@@ -201,6 +201,9 @@ export class Zustand extends EventTarget {
   #cacheVerzoegerungMs;
   #wiederholenMs;
   #erreichbarLaeuft = false;
+  #cacheGesperrt = false;
+  #abgleichMs;
+  #letzterAbgleich = 0; // Zeitpunkt (ms), zu dem der Stand zuletzt nachweislich aktuell war
 
   /**
    * @param {object} opt
@@ -209,14 +212,17 @@ export class Zustand extends EventTarget {
    * @param {() => Date} [opt.jetzt]
    * @param {number} [opt.wiederholenMs]      Abstand der Wiederholversuche
    * @param {number} [opt.cacheVerzoegerungMs] 0 = Zwischenspeicher sofort schreiben (Tests)
+   * @param {number} [opt.abgleichMs]         so lange ohne Lebenszeichen des Ereignis-Kanals -> Stand
+   *                                          sicherheitshalber neu laden (0 = nie)
    */
-  constructor({ api, speicher = null, jetzt = () => new Date(), wiederholenMs = 15000, cacheVerzoegerungMs = 400 } = {}) {
+  constructor({ api, speicher = null, jetzt = () => new Date(), wiederholenMs = 15000, cacheVerzoegerungMs = 400, abgleichMs = 120000 } = {}) {
     super();
     this.#api = api;
     this.#speicher = speicher;
     this.#jetzt = jetzt;
     this.#wiederholenMs = wiederholenMs;
     this.#cacheVerzoegerungMs = cacheVerzoegerungMs;
+    this.#abgleichMs = abgleichMs;
     this.server = null;       // letzter bekannter Server-Stand (vom Server oder aus dem Zwischenspeicher)
     this.ausCache = false;    // true, solange nur der Zwischenspeicher angezeigt wird
     this.outbox = [];         // [{ art, daten, lokal, versuche }]
@@ -248,6 +254,11 @@ export class Zustand extends EventTarget {
     if (this.online === online) return false;
     this.online = online;
     return true;
+  }
+
+  /** Merkt sich, dass der Stand gerade nachweislich aktuell ist (frisch geladen oder Ereignis erhalten). */
+  #merkeAbgleich() {
+    this.#letzterAbgleich = this.#jetzt().getTime();
   }
 
   // ---------------------------------------------------------- Speicher
@@ -299,8 +310,16 @@ export class Zustand extends EventTarget {
     this.#cacheTimer.unref?.();
   }
 
+  /** Beim Abmelden: Die zwischengespeicherten Daten sollen nicht auf dem Gerät liegen bleiben. */
+  loescheCache() {
+    this.#cacheGesperrt = true;
+    if (this.#cacheTimer) clearTimeout(this.#cacheTimer);
+    this.#cacheTimer = null;
+    try { this.#speicher?.removeItem(SCHLUESSEL_STATE); } catch { /* egal */ }
+  }
+
   cacheJetztSchreiben() {
-    if (!this.#speicher || !this.server || this.ausCache) return;
+    if (!this.#speicher || !this.server || this.ausCache || this.#cacheGesperrt) return;
     const schreibe = (state) => this.#speicher.setItem(SCHLUESSEL_STATE, JSON.stringify(state));
     try {
       schreibe(this.server);
@@ -341,6 +360,7 @@ export class Zustand extends EventTarget {
           if (!istState(state)) throw fehlerMitText('Der Server hat unerwartete Daten geliefert.');
           this.#setzeServer(state);
           this.#setzeOnline(true);
+          this.#merkeAbgleich();
           ok = true;
           this.#melde();
         } while (this.#nochmalLaden);
@@ -380,6 +400,7 @@ export class Zustand extends EventTarget {
         if (!this.server || this.ausCache || typeof daten?.rev !== 'number' || daten.rev !== this.server.rev) {
           this.ladeState();
         } else {
+          this.#merkeAbgleich();
           this.sendeAusstehende();
         }
         this.#melde();
@@ -388,6 +409,7 @@ export class Zustand extends EventTarget {
         if (!this.server || this.ausCache) { this.ladeState(); return; }
         const { state, neuLaden } = wendeEreignisAn(this.server, ereignis);
         if (neuLaden) { this.ladeState(); return; }
+        this.#merkeAbgleich(); // der Ereignis-Kanal lebt
         if (state !== this.server) {
           this.#setzeServer(state);
           this.#melde();
@@ -446,16 +468,34 @@ export class Zustand extends EventTarget {
     if (!nurTakt) this.trenneEreignisse();
   }
 
-  /** Regelmässig und bei «wieder online»: Ausstehendes senden; ohne offenen Ereignis-Kanal neu laden. */
-  async pruefeVerbindung() {
-    if (!this.ereignisseOffen) {
-      const ok = await this.ladeState();
-      // Der Browser gibt einen endgültig geschlossenen Ereignis-Kanal nicht von selbst wieder auf.
-      if (ok && !this.ereignisseOffen && (!this.#ereignisse || this.#ereignisse.geschlossen?.())) {
-        this.verbindeEreignisse();
-      }
-      return ok;
+  /** Der Browser meldet, dass das Gerät keine Netzverbindung mehr hat. */
+  meldeOffline() {
+    if (this.#setzeOnline(false)) this.#melde();
+  }
+
+  /**
+   * Holt den Stand in jedem Fall neu (z.B. wenn die App wieder sichtbar wird) und öffnet den
+   * Ereignis-Kanal wieder, falls der Browser ihn endgültig geschlossen hat.
+   * @returns {Promise<boolean>} true bei Erfolg
+   */
+  async auffrischen() {
+    const ok = await this.ladeState();
+    // Der Browser gibt einen endgültig geschlossenen Ereignis-Kanal nicht von selbst wieder auf.
+    if (ok && !this.ereignisseOffen && (!this.#ereignisse || this.#ereignisse.geschlossen?.())) {
+      this.verbindeEreignisse();
     }
+    return ok;
+  }
+
+  /**
+   * Regelmässig und bei «wieder online»: Ausstehendes senden; ohne offenen Ereignis-Kanal neu laden.
+   * Sicherheitsnetz: Ein Ereignis-Kanal kann unbemerkt tot sein (WLAN-Wechsel, Handy war im
+   * Ruhezustand) – der Browser meldet das oft erst nach Minuten. Kam längere Zeit kein Lebenszeichen,
+   * wird der Stand deshalb trotz «offenem» Kanal neu geladen.
+   */
+  async pruefeVerbindung() {
+    const langeStill = this.#abgleichMs > 0 && this.#jetzt().getTime() - this.#letzterAbgleich > this.#abgleichMs;
+    if (!this.ereignisseOffen || !this.online || langeStill) return this.auffrischen();
     await this.sendeAusstehende();
     return true;
   }
@@ -477,9 +517,20 @@ export class Zustand extends EventTarget {
   erfasseOelwechsel(daten) { return this.#erfasse('oelwechsel', daten); }
 
   /** Überträgt die Outbox der Reihe nach. Bricht beim ersten Verbindungsproblem ab (später erneut). */
-  async sendeAusstehende() {
-    if (this.#sendet) { this.#nochmalSenden = true; return; }
-    this.#sendet = true;
+  sendeAusstehende() {
+    if (this.#sendeLauf) {
+      // Läuft schon: danach noch einmal nachsehen; wer wartet, wartet auf denselben Lauf.
+      this.#nochmalSenden = true;
+      return this.#sendeLauf;
+    }
+    this.#sendeLauf = this.#sende();
+    return this.#sendeLauf;
+  }
+
+  async #sende() {
+    // Erst nach der Rückgabe des Versprechens beginnen: Sonst könnte ein Lauf ohne Wartepunkt
+    // (leere Outbox) schon beendet sein, bevor sendeAusstehende() ihn sich gemerkt hat.
+    await null;
     try {
       do {
         this.#nochmalSenden = false;
@@ -523,7 +574,7 @@ export class Zustand extends EventTarget {
         }
       } while (this.#nochmalSenden);
     } finally {
-      this.#sendet = false;
+      this.#sendeLauf = null;
     }
   }
 

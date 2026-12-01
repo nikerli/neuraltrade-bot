@@ -7,6 +7,10 @@
 //   3. automatische Erkennung über die Wertebereiche (TPM 0–40 %, Öltemperatur 40–200 °C) –
 //      nur wenn sie EINDEUTIG ist. Sonst meldet die Klasse "unklar" und die App fragt nach.
 //
+// Passt eine gespeicherte Zuordnung nicht zum verbundenen Gerät (es kommen Messwerte, aber
+// keiner auf den gespeicherten Kanälen), wird nach kurzer Wartezeit neu erkannt – sonst
+// kämen still keine Messwerte mehr an (siehe pruefe()).
+//
 // Reine Logik ohne Browser-Abhängigkeit.
 
 import { STATUS_KEIN_WERT } from './testo-protokoll.js';
@@ -29,15 +33,20 @@ export class KanalZuordnung {
    * @param {object} opt
    * @param {{tpm: string, temp: string, bestaetigt?: boolean}|null} opt.zuordnung gespeicherte Zuordnung
    * @param {number} opt.frischMs  so lange gilt ein gemeldeter Wert als "aktuell"
+   * @param {number} opt.wechselMs so lange müssen fremde Werte ohne die gespeicherten Kanäle
+   *                               eintreffen, bevor die Zuordnung neu erkannt wird
    */
-  constructor({ zuordnung = null, frischMs = 4000 } = {}) {
+  constructor({ zuordnung = null, frischMs = 4000, wechselMs = 1500 } = {}) {
     this.zuordnung = zuordnung && zuordnung.tpm && zuordnung.temp ? { ...zuordnung } : null;
     this.frischMs = frischMs;
+    this.wechselMs = wechselMs;
     this.letzte = new Map(); // schluessel -> {schluessel, name, id, wert, status, t}
+    this.fremdSeit = null;   // seit wann kommen Werte, aber keiner auf den gespeicherten Kanälen
   }
 
   setZuordnung(zuordnung) {
     this.zuordnung = zuordnung && zuordnung.tpm && zuordnung.temp ? { ...zuordnung } : null;
+    this.fremdSeit = null;
   }
 
   /** Zuletzt gemeldete Werte (für den Dialog "Kanäle zuordnen" und die Diagnose). */
@@ -78,9 +87,53 @@ export class KanalZuordnung {
     }
 
     const { tpm: kTpm, temp: kTemp } = this.zuordnung;
-    if (!geaendert.has(kTpm) && !geaendert.has(kTemp)) return ergebnis;
-    const eTpm = this.letzte.get(kTpm);
-    const eTemp = this.letzte.get(kTemp);
+    if (!geaendert.has(kTpm) && !geaendert.has(kTemp)) {
+      // Werte auf anderen Kanälen: merken, seit wann die gespeicherten Kanäle schweigen.
+      if (this.#gespeicherteKanaeleStumm(t)) {
+        if (this.fremdSeit == null && this.#kandidaten(t).some((e) => geaendert.has(e.schluessel))) this.fremdSeit = t;
+      } else {
+        this.fremdSeit = null;
+      }
+      return ergebnis;
+    }
+    this.fremdSeit = null;
+    return this.#messwert(ergebnis, t);
+  }
+
+  /**
+   * Regelmässig aufrufen (Zeitgeber). Erkennt die Zuordnung neu, wenn seit wechselMs Messwerte
+   * eintreffen, aber keiner auf den gespeicherten Kanälen. Ergebnis wie bei verarbeite().
+   */
+  pruefe(t = Date.now()) {
+    const ergebnis = {};
+    if (!this.zuordnung || this.fremdSeit == null) return ergebnis;
+    if (!this.#gespeicherteKanaeleStumm(t)) { this.fremdSeit = null; return ergebnis; }
+    if (t - this.fremdSeit < this.wechselMs) return ergebnis;
+
+    const erkannt = this.#erkenne(t);
+    if (erkannt.zuordnung) {
+      this.zuordnung = erkannt.zuordnung;
+      this.fremdSeit = null;
+      ergebnis.neuErkannt = { ...erkannt.zuordnung, ersetzt: true };
+      return this.#messwert(ergebnis, t);
+    }
+    if (erkannt.unklar) {
+      ergebnis.unklar = erkannt.unklar;
+      this.fremdSeit = t; // erst nach einer weiteren Wartezeit erneut melden
+      return ergebnis;
+    }
+    if (!this.#kandidaten(t).length) this.fremdSeit = null; // nichts Verwertbares mehr da
+    return ergebnis;
+  }
+
+  #gespeicherteKanaeleStumm(t) {
+    const frisch = (k) => { const e = this.letzte.get(k); return !!e && t - e.t <= this.frischMs; };
+    return !frisch(this.zuordnung.tpm) && !frisch(this.zuordnung.temp);
+  }
+
+  #messwert(ergebnis, t) {
+    const eTpm = this.letzte.get(this.zuordnung.tpm);
+    const eTemp = this.letzte.get(this.zuordnung.temp);
     if (!eTpm || !eTemp) return ergebnis;
     if (t - eTpm.t > this.frischMs || t - eTemp.t > this.frischMs) return ergebnis; // Partner fehlt noch
 

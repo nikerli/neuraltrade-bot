@@ -106,6 +106,22 @@ test('Verbindungsabbruch: verbindet selbst neu und misst danach weiter', async (
     ['verbinde', 'verbunden', 'neuverbinden', 'verbunden', 'getrennt']);
 });
 
+test('Gespeicherte Zuordnung eines anderen Geräts: Messung kommt trotzdem an, Zuordnung wird neu gemeldet', async () => {
+  const { sim, geraet, ereignisse } = aufbau({ zuordnung: { tpm: 'Alt.Kanal#1', temp: 'Alt.Kanal#2', bestaetigt: true } });
+  await geraet.verbinden();
+  await sim.simuliereMessung({ tpm: 22.4, temp: 169.0, modus: 'einzelwert' });
+  await warteAuf(() => ereignisse.some((e) => e.typ === 'messung'), 9000, 'Messung trotz unpassender Zuordnung');
+  const m = ereignisse.filter((e) => e.typ === 'messung');
+  assert.equal(m.length, 1);
+  assert.deepEqual([m[0].tpm, m[0].temp], [22.4, 169]);
+  const z = ereignisse.filter((e) => e.typ === 'zuordnung');
+  assert.equal(z.length, 1);
+  assert.equal(z[0].zuordnung.bestaetigt, false);
+  assert.equal(z[0].zuordnung.ersetzt, true);
+  assert.match(geraet.protokoll.alsText(), /passt nicht zu diesem Gerät – neu erkannt/);
+  await geraet.trennen();
+});
+
 test('fehlgeschlagener Verbindungsaufbau endet sauber im Zustand "getrennt"', async () => {
   const { sim, geraet } = aufbau();
   sim.verbindenScheitert = true;

@@ -5,6 +5,7 @@
 export const STANDARD_ZEITZONE = 'Europe/Zurich';
 
 const formatterCache = new Map();
+const langCache = new Map();
 
 function teileFormatter(zeitzone) {
   let f = formatterCache.get(zeitzone);
@@ -20,15 +21,22 @@ function teileFormatter(zeitzone) {
   return f;
 }
 
+const zonenCache = new Map(); // Zeitzone -> gültig? (die Prüfung ist teuer und wird sehr oft gebraucht)
+
 /** Prüft, ob die Laufzeitumgebung die Zeitzone kennt. */
 export function istGueltigeZeitzone(zeitzone) {
   if (typeof zeitzone !== 'string' || !zeitzone) return false;
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: zeitzone });
-    return true;
-  } catch {
-    return false;
+  let gueltig = zonenCache.get(zeitzone);
+  if (gueltig === undefined) {
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: zeitzone });
+      gueltig = true;
+    } catch {
+      gueltig = false;
+    }
+    if (zonenCache.size < 200) zonenCache.set(zeitzone, gueltig);
   }
+  return gueltig;
 }
 
 function zone(zeitzone) {
@@ -80,9 +88,13 @@ export function formatDatumZeit(zeitpunkt, zeitzone = STANDARD_ZEITZONE) {
 
 /** 'Dienstag, 1. Dezember 2026' */
 export function formatDatumLang(zeitpunkt, zeitzone = STANDARD_ZEITZONE) {
-  return new Intl.DateTimeFormat('de-CH', {
-    timeZone: zone(zeitzone), weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  }).format(alsDate(zeitpunkt));
+  const z = zone(zeitzone);
+  let f = langCache.get(z);
+  if (!f) {
+    f = new Intl.DateTimeFormat('de-CH', { timeZone: z, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    langCache.set(z, f);
+  }
+  return f.format(alsDate(zeitpunkt));
 }
 
 /** Prüft 'JJJJ-MM-TT' auf Form und Existenz des Datums. */

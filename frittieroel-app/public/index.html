@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <title>Frittieröl-Kontrolle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Tägliche Frittieröl-Kontrolle mit dem testo 270 BT: Messwerte per Bluetooth, Grenzwert-Warnung, Ölwechsel, Export als Excel und PDF.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3f1ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Frittieröl">
+  <meta name="application-name" content="Frittieröl-Kontrolle">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="sprunglink" href="#inhalt">Zum Inhalt springen</a>
+
+  <header class="kopf">
+    <div class="kopf-innen">
+      <svg class="kopf-logo" viewBox="0 0 512 512" width="40" height="40" aria-hidden="true" focusable="false">
+        <rect width="512" height="512" rx="112" fill="#f08a00"/>
+        <path d="M256 76C210 150 132 232 132 312a124 124 0 0 0 248 0c0-80-78-162-124-236z" fill="#fff"/>
+        <path d="M200 316l40 40 76-84" fill="none" stroke="#c75f00" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="kopf-titel">
+        <h1>Frittieröl-Kontrolle</h1>
+        <p id="kopf-datum" class="kopf-datum">&nbsp;</p>
+      </div>
+      <div id="sync-status" class="sync-status" data-testid="sync-status" data-status="offline" role="status">
+        <span>Offline</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Bereiche">
+    <div class="tabs-innen" role="tablist">
+      <button type="button" role="tab" id="tab-heute" data-tab="heute" data-testid="tab-heute" aria-selected="true" aria-controls="ansicht-heute">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M9 4h6a1 1 0 0 1 1 1v2H8V5a1 1 0 0 1 1-1z"/><path d="M16 5.500h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.500a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/>
+        </svg>
+        <span>Heute</span>
+      </button>
+      <button type="button" role="tab" id="tab-verlauf" data-tab="verlauf" data-testid="tab-verlauf" aria-selected="false" aria-controls="ansicht-verlauf" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>
+        </svg>
+        <span>Verlauf</span>
+      </button>
+      <button type="button" role="tab" id="tab-export" data-tab="export" data-testid="tab-export" aria-selected="false" aria-controls="ansicht-export" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+        </svg>
+        <span>Export</span>
+      </button>
+      <button type="button" role="tab" id="tab-einstellungen" data-tab="einstellungen" data-testid="tab-einstellungen" aria-selected="false" aria-controls="ansicht-einstellungen" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/>
+        </svg>
+        <span>Einstellungen</span>
+      </button>
+    </div>
+  </nav>
+
+  <main id="inhalt" tabindex="-1">
+    <section id="ansicht-heute" class="ansicht" role="tabpanel" aria-labelledby="tab-heute">
+      <p class="leer-text">App wird geladen …</p>
+    </section>
+    <section id="ansicht-verlauf" class="ansicht" role="tabpanel" aria-labelledby="tab-verlauf" hidden></section>
+    <section id="ansicht-export" class="ansicht" role="tabpanel" aria-labelledby="tab-export" hidden></section>
+    <section id="ansicht-einstellungen" class="ansicht" role="tabpanel" aria-labelledby="tab-einstellungen" hidden></section>
+  </main>
+
+  <div id="toast" class="toast-behaelter" data-testid="toast" aria-live="polite"></div>
+
+  <noscript>
+    <p class="noscript">Die Frittieröl-Kontrolle braucht JavaScript. Bitte JavaScript im Browser einschalten.</p>
+  </noscript>
+</body>
+</html>

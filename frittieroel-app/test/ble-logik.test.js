@@ -80,6 +80,67 @@ test('Hold-Meldung des Geräts wird am Messwert vermerkt', () => {
   assert.equal(k.verarbeite(benannt('Temperature', 172), 20).messwert.hold, true);
 });
 
+test('Gespeicherte Zuordnung passt nicht zum Gerät: nach kurzer Wartezeit neu erkannt (Einzelwert-Schub)', () => {
+  const k = new KanalZuordnung({ zuordnung: { tpm: 'Measurement.Values#65', temp: 'Measurement.Values#3', bestaetigt: true } });
+  // Das Gerät meldet auf anderen Kanälen – ohne Neuerkennung käme still nie ein Messwert an
+  assert.deepEqual(k.verarbeite(benannt('TPM', 25.5), 0), {});
+  assert.deepEqual(k.verarbeite(benannt('Temperature', 168.4), 40), {});
+  assert.deepEqual(k.pruefe(1000), {}); // noch zu früh
+  const r = k.pruefe(1600);
+  assert.deepEqual(r.neuErkannt, { tpm: 'TPM', temp: 'Temperature', bestaetigt: false, art: 'name', ersetzt: true });
+  assert.deepEqual(r.messwert, { tpm: 25.5, temp: 168.4, t: 1600, hold: false });
+  assert.equal(k.zuordnung.tpm, 'TPM');
+  assert.equal(k.zuordnung.bestaetigt, false);
+  assert.equal(k.zuordnung.ersetzt, undefined);
+  assert.deepEqual(k.pruefe(2200), {}); // nur einmal
+  // danach normaler Betrieb mit der neuen Zuordnung
+  k.verarbeite(benannt('TPM', 19.0), 60000);
+  assert.deepEqual(k.verarbeite(benannt('Temperature', 170), 60050).messwert, { tpm: 19, temp: 170, t: 60050, hold: false });
+});
+
+test('Passende gespeicherte Zuordnung wird nie ersetzt, auch wenn fremde Kanäle zuerst kommen', () => {
+  const k = new KanalZuordnung({ zuordnung: { tpm: 'TPM', temp: 'Temperature', bestaetigt: true } });
+  // Schub in ungünstiger Reihenfolge: zwei fremde, plausible Werte, dann die gespeicherten Kanäle
+  k.verarbeite(benannt('Sollwert', 24.0), 0);
+  k.verarbeite(benannt('Umgebung', 45.0), 20);
+  assert.deepEqual(k.pruefe(500), {});
+  k.verarbeite(benannt('TPM', 18.5), 600);
+  const r = k.verarbeite(benannt('Temperature', 172), 640);
+  assert.deepEqual(r.messwert, { tpm: 18.5, temp: 172, t: 640, hold: false });
+  assert.deepEqual(k.pruefe(2500), {});
+  assert.equal(k.zuordnung.tpm, 'TPM');
+  assert.equal(k.zuordnung.bestaetigt, true);
+  // Fühler nicht im Öl ("kein Messwert" auf den gespeicherten Kanälen) zählt als Lebenszeichen
+  k.verarbeite(benannt('TPM', 0, STATUS_KEIN_WERT), 100000);
+  k.verarbeite(benannt('Sollwert', 24.0), 100100);
+  k.verarbeite(benannt('Umgebung', 45.0), 100200);
+  assert.deepEqual(k.pruefe(102500), {});
+  assert.equal(k.zuordnung.tpm, 'TPM');
+});
+
+test('Unpassende gespeicherte Zuordnung und mehrdeutige Werte -> Rückfrage statt Raten', () => {
+  const k = new KanalZuordnung({ zuordnung: { tpm: 'TPM', temp: 'Temperature', bestaetigt: true } });
+  assert.deepEqual(k.verarbeite(liste([1, 18.5], [2, 24.0], [3, 172.0]), 0), {});
+  const r = k.pruefe(1600);
+  assert.equal(r.unklar.length, 3);
+  assert.equal(r.neuErkannt, undefined);
+  assert.equal(r.messwert, undefined);
+  assert.equal(k.zuordnung.tpm, 'TPM'); // unverändert, bis der Benutzer gewählt hat
+  assert.deepEqual(k.pruefe(2000), {}); // nicht bei jedem Zeitgeber-Takt erneut
+  // Ohne weitere Werte verfällt die Rückfrage
+  assert.deepEqual(k.pruefe(10000), {});
+  assert.equal(k.fremdSeit, null);
+});
+
+test('Unpassende Zuordnung im Wertestrom: Kanal-Liste wird nach der Wartezeit übernommen', () => {
+  const k = new KanalZuordnung({ zuordnung: { tpm: 'TPM', temp: 'Temperature', bestaetigt: true } });
+  for (let t = 0; t <= 1500; t += 500) assert.deepEqual(k.verarbeite(liste([0x41, 21.3], [0x03, 175.0], [0x26, 90, 0]), t), {});
+  const r = k.pruefe(1500);
+  assert.equal(r.neuErkannt.art, 'wertebereich');
+  assert.deepEqual(r.messwert, { tpm: 21.3, temp: 175, t: 1500, hold: false });
+  assert.deepEqual(k.verarbeite(liste([0x41, 21.4], [0x03, 175.0]), 2000).messwert, { tpm: 21.4, temp: 175, t: 2000, hold: false });
+});
+
 // ------------------------------------------------------------------ Messerkennung
 
 test('Einzelwert: ein Wert, dann Ruhe -> genau eine Messung', () => {

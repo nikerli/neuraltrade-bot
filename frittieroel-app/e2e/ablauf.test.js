@@ -67,6 +67,18 @@ async function zustand(url) {
   return antwort.json();
 }
 
+/** Wartet, bis der Server-Stand die Bedingung erfüllt (Abfrage von aussen, nicht im Browser). */
+async function warteAufZustand(url, bedingung, was, ms = 15000) {
+  const ende = Date.now() + ms;
+  let s;
+  do {
+    s = await zustand(url);
+    if (bedingung(s)) return s;
+    await new Promise((r) => setTimeout(r, 100));
+  } while (Date.now() < ende);
+  assert.fail(`Zeitlimit: ${was}`);
+}
+
 async function schliesseAlarmFallsOffen(seite) {
   const spaeter = seite.locator('[data-testid="alarm-spaeter"]');
   if (await spaeter.isVisible().catch(() => false)) await spaeter.click();
@@ -178,11 +190,7 @@ test('Reihenfolge von Hand wechseln; Messung ohne offene Fritteuse wird nachgefr
   await messe(a.seite, { tpm: 19.0, temp: 169.0 });
   await a.seite.waitForSelector('[data-testid="dialog-zuordnen"]', { state: 'visible', ...T });
   await a.seite.click('[data-testid="zuordnen-f2"]');
-  await a.seite.waitForFunction(async () => {
-    const r = await fetch('/api/state'); const z = await r.json();
-    return z.messungen.filter((m) => m.fritteuseId === 'f2').length === 2;
-  }, null, T);
-  s = await zustand(url);
+  s = await warteAufZustand(url, (z) => z.messungen.filter((m) => m.fritteuseId === 'f2').length === 2, 'zweite Messung für Fritteuse 2');
   assert.equal(s.messungen.length, 4);
   assert.deepEqual(a.fehler, []);
 });
@@ -215,7 +223,7 @@ test('Grenzwert ist einstellbar und wirkt auf neue Messungen', { skip: ohnePlayw
   await a.seite.click('[data-testid="tab-einstellungen"]');
   await a.seite.fill('[data-testid="grenzwert-input"]', '20');
   await a.seite.click('[data-testid="grenzwert-speichern"]');
-  await a.seite.waitForFunction(async () => (await (await fetch('/api/state')).json()).einstellungen.grenzwert === 20, null, T);
+  await warteAufZustand(url, (z) => z.einstellungen.grenzwert === 20, 'Grenzwert 20 gespeichert');
   await a.seite.click('[data-testid="tab-heute"]');
   await verbinde(a.seite);
   await messe(a.seite, { tpm: 21.0, temp: 170.0 });
@@ -243,7 +251,7 @@ test('Export: Excel und PDF für einen frei gewählten Zeitraum herunterladen', 
     }
   }
   assert.ok((await post('/api/oelwechsel', { id: 'e2e-wechsel-1', fritteuseId: 'f2', zeit: '2026-11-12T08:00:00.000Z', visum: 'AM', bemerkung: 'nach Warnung' })).ok);
-  assert.ok((await post('/api/messungen', { id: 'e2e-sim', fritteuseId: 'f1', zeit: '2026-11-11T09:00:00.000Z', tpm: 33, temp: 170, quelle: 'simulator' })).ok);
+  assert.ok((await post('/api/messungen', { id: 'e2e-simulator-1', fritteuseId: 'f1', zeit: '2026-11-11T09:00:00.000Z', tpm: 33.3, temp: 170, quelle: 'simulator' })).ok);
 
   const a = await handy(url);
   await a.seite.click('[data-testid="tab-export"]');
@@ -264,7 +272,7 @@ test('Export: Excel und PDF für einen frei gewählten Zeitraum herunterladen', 
   assert.equal(messZeilen.length, 6, text);      // 2 Tage × 3 Fritteusen, ohne Simulator-Eintrag und ohne 10.11.
   assert.equal(wechselZeilen.length, 1, text);
   assert.ok(messZeilen.some((z) => z.includes(26.5) && z.includes('Ja')), text);
-  assert.ok(!text.includes('33'), 'Simulator-Eintrag darf nicht im Export stehen');
+  assert.ok(!zeilen.some((z) => z.includes(33.3)), 'Simulator-Eintrag darf nicht im Export stehen');
   for (const spalte of ['Datum', 'Uhrzeit', 'Fritteuse', 'TPM', 'Temperatur', 'überschritten']) {
     assert.ok(text.toLowerCase().includes(spalte.toLowerCase()), `Spalte ${spalte} fehlt`);
   }
