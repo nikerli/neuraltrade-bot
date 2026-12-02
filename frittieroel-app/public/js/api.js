@@ -8,11 +8,13 @@ export class ApiFehler extends Error {
    * @param {number} [opt.status]    HTTP-Status (0 = keine Antwort)
    * @param {boolean} [opt.netzwerk] true = keine Verbindung zum Server
    */
-  constructor(text, { status = 0, netzwerk = false } = {}) {
+  constructor(text, { status = 0, netzwerk = false, vomServer = false } = {}) {
     super(text);
     this.name = 'ApiFehler';
     this.status = status;
     this.netzwerk = netzwerk;
+    /** true = die Antwort stammt von der App selbst (JSON mit «fehler»), nicht von einem Proxy davor */
+    this.vomServer = vomServer;
   }
 }
 
@@ -41,6 +43,8 @@ export function erstelleApi({
   const api = {
     /** Wird bei jeder Antwort 401 aufgerufen (ausser beim Anmelden selbst). */
     aufNichtAngemeldet: null,
+    /** Server-Uhr minus Geräte-Uhr in ms (null = noch unbekannt). */
+    uhrVersatzMs: null,
   };
 
   async function anfrage(methode, pfad, { body, rohBody, zeitlimit = zeitlimitMs } = {}) {
@@ -70,6 +74,10 @@ export function erstelleApi({
     } finally {
       if (timer) clearTimeout(timer);
     }
+    try {
+      const serverZeit = Date.parse(antwort.headers?.get?.('Date') ?? '');
+      if (Number.isFinite(serverZeit)) api.uhrVersatzMs = serverZeit - Date.now();
+    } catch { /* ohne Zeitangabe geht es auch */ }
     let daten = null;
     try {
       daten = await antwort.json();
@@ -80,7 +88,7 @@ export function erstelleApi({
       if (antwort.status === 401 && pfad !== '/api/login' && typeof api.aufNichtAngemeldet === 'function') {
         try { api.aufNichtAngemeldet(); } catch { /* Anzeige-Fehler dürfen die Anfrage nicht stören */ }
       }
-      throw new ApiFehler(text, { status: antwort.status });
+      throw new ApiFehler(text, { status: antwort.status, vomServer: !!(daten && typeof daten.fehler === 'string') });
     }
     if (daten == null) throw new ApiFehler('Der Server hat unerwartete Daten geliefert.', { status: antwort.status });
     return daten;

@@ -89,6 +89,7 @@ export function zaehleEintraege(state, von, bis) {
   }
   for (const o of state.oelwechsel || []) {
     if (!imZeitraum(o)) continue;
+    if (o.test === true) { ergebnis.test++; continue; }
     if (o._ausstehend) { ergebnis.ausstehend++; continue; }
     ergebnis.oelwechsel++;
   }

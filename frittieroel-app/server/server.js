@@ -12,7 +12,8 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { ApiFehler, istObjekt } from './fehler.js';
@@ -191,7 +192,13 @@ export async function starteServer(optionen = {}) {
   await zugang.laden();
   const verteiler = new EreignisVerteiler({ log, pingMs: optionen.pingMs });
   const statisch = new StatischeDateien(optionen.publicDir ?? path.join(PROJEKT, 'public'));
-  const serverInfo = Object.freeze({ zugangscodeAktiv: zugang.aktiv, version: VERSION });
+  const serverInfo = Object.freeze({
+    zugangscodeAktiv: zugang.aktiv,
+    zugangscodeSchwach: zugang.aktiv && (zugangscode.length < 8 || /^\d+$/.test(zugangscode)),
+    version: VERSION,
+    instanz: randomUUID(), // ändert sich bei jedem Start: offene Geräte laden den Stand dann neu
+    ...(speicher.startHinweis ? { startHinweis: speicher.startHinweis } : {}),
+  });
 
   speicher.beiAenderung((ereignis) => verteiler.sende(ereignis));
 
@@ -221,7 +228,13 @@ export async function starteServer(optionen = {}) {
    */
   const clientAdresse = (req) => {
     let adresse = '';
-    if (vertraueProxy) adresse = (ersterWert(req.headers['x-forwarded-for']) || ersterWert(req.headers['x-real-ip'])).slice(0, 64);
+    if (vertraueProxy) {
+      // X-Real-IP setzt der Proxy selbst. Von X-Forwarded-For zählt der LETZTE Eintrag (den hat der
+      // vertraute Proxy angehängt) – der erste stammt vom Client und liesse sich frei wählen.
+      const roh = req.headers['x-forwarded-for'];
+      const kette = String(Array.isArray(roh) ? roh.join(',') : roh ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+      adresse = (ersterWert(req.headers['x-real-ip']) || kette[kette.length - 1] || '').slice(0, 64);
+    }
     if (!adresse) adresse = req.socket.remoteAddress ?? 'unbekannt';
     return adresse.startsWith('::ffff:') ? adresse.slice(7) : adresse;
   };
@@ -318,7 +331,7 @@ export async function starteServer(optionen = {}) {
     {
       methode: 'GET', muster: /^\/api\/events$/, keinHead: true,
       fn: ({ req, res }) => {
-        if (!verteiler.verbinde(req, res, speicher.rev, zugang.aktiv ? zugang.sitzungsHash(req) : null)) {
+        if (!verteiler.verbinde(req, res, speicher.rev, zugang.aktiv ? zugang.sitzungsHash(req) : null, serverInfo.instanz)) {
           throw new ApiFehler(503, 'Zu viele offene Verbindungen. Bitte später erneut versuchen.', { 'Retry-After': '10' });
         }
       },
@@ -527,8 +540,8 @@ export async function starteServer(optionen = {}) {
 
   log.info(`Frittieröl-Kontrolle ${VERSION} läuft: ${url} (Adresse ${host}, Port ${echterPort})`);
   log.info(`Datenverzeichnis: ${dataDir} · Zeitzone: ${speicher.daten.einstellungen.zeitzone} · Zugangscode: ${zugang.aktiv ? 'aktiv' : 'NICHT gesetzt'}`);
-  if (zugang.aktiv && zugangscode.length < 6) {
-    log.warn('Der Zugangscode ist sehr kurz. Empfohlen sind mindestens 8 Zeichen.');
+  if (serverInfo.zugangscodeSchwach) {
+    log.laut('Der Zugangscode ist leicht zu erraten (kurz oder nur Ziffern).', 'Empfohlen: mindestens 10 Zeichen mit Buchstaben und Ziffern.');
   }
   if (aufRailway && !zugang.aktiv) {
     log.laut(
@@ -546,14 +559,15 @@ export async function starteServer(optionen = {}) {
       log.laut(
         'DATA_DIR IST NICHT GESETZT UND ES IST KEIN VOLUME ANGEHÄNGT!',
         `Die Daten liegen in ${dataDir} und gehen bei JEDEM Redeploy VERLOREN.`,
-        'Bitte in Railway ein Volume anhängen (z.B. Mount-Pfad /data) und die Variable DATA_DIR=/data setzen.',
+        'Bitte in Railway ein Volume anhängen (z.B. Mount-Pfad /data) – es wird automatisch erkannt.',
       );
     }
   } else if (aufRailway && !railwayVolume) {
     log.warn(`Es wurde kein Railway-Volume erkannt. Liegt ${dataDir} nicht auf einem Volume, gehen die Daten bei jedem Redeploy verloren.`);
   }
   if (speicher.defekteDatei) {
-    log.warn(`Die Datendatei war defekt und wurde gesichert als ${speicher.defekteDatei}. Die App läuft mit leeren Standarddaten.`);
+    log.warn(`Die Datendatei war defekt und wurde gesichert als ${speicher.defekteDatei}. ` +
+      (speicher.startHinweis?.art === 'aus-backup' ? `Die App läuft mit dem Tages-Backup vom ${speicher.startHinweis.backupTag}.` : 'Die App läuft mit leeren Standarddaten.'));
   }
 
   let schliessVorgang = null;
@@ -591,6 +605,9 @@ const direktGestartet = (() => {
 
 if (direktGestartet) {
   try {
+    // Am PC: Einstellungen (z.B. ZUGANGSCODE=…) aus einer Datei .env im Projektordner lesen.
+    const envDatei = path.join(PROJEKT, '.env');
+    if (existsSync(envDatei) && typeof process.loadEnvFile === 'function') process.loadEnvFile(envDatei);
     const laufend = await starteServer();
     let beendet = false;
     const beende = (signal) => {

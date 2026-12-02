@@ -146,7 +146,9 @@ export function outboxEntscheid(fehler) {
   // 403 kommt nur von der Herkunftsprüfung des Servers (Einrichtungsfehler), nie vom Eintrag selbst –
   // eine Messung darf deswegen nicht verloren gehen.
   if (status === 403 || status === 408 || status === 425 || status === 429 || status >= 500) return 'behalten';
-  if (status >= 400) return 'verwerfen';
+  // Verwerfen nur, wenn die App selbst den Eintrag ablehnt. Eine Fehlerseite eines Proxys oder des
+  // Anbieters (Dienst angehalten, 404/400 als HTML) darf nie eine Messung kosten.
+  if (status >= 400) return fehler?.vomServer ? 'verwerfen' : 'behalten';
   return 'behalten';
 }
 
@@ -423,7 +425,9 @@ export class Zustand extends EventTarget {
         this.ereignisseOffen = true;
         this.#setzeOnline(true);
         // Nach jedem (Wieder-)Verbinden neu laden – ausser der Stand ist nachweislich aktuell.
-        if (!this.server || this.ausCache || typeof daten?.rev !== 'number' || daten.rev !== this.server.rev) {
+        // (Ein neu gestarteter Server kann bei gleicher Nummer andere Daten haben: Instanz vergleichen.)
+        const andereInstanz = !!daten?.instanz && daten.instanz !== this.server?.server?.instanz;
+        if (!this.server || this.ausCache || andereInstanz || typeof daten?.rev !== 'number' || daten.rev !== this.server.rev) {
           this.ladeState();
         } else {
           this.#merkeAbgleich();

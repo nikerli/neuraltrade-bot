@@ -70,7 +70,7 @@ export function gruppiereNachTag(eintraege, zeitzone) {
 /** Text der Erfassungsart für die Detailansicht. */
 export function quelleText(quelle) {
   if (quelle === 'bluetooth') return 'Bluetooth';
-  if (quelle === 'manuell') return 'Von Hand';
+  if (quelle === 'manuell') return 'Manuell';
   if (quelle === 'simulator') return 'Simulator (Testdaten)';
   return '–';
 }

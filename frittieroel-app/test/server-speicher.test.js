@@ -495,7 +495,6 @@ test('Prüfung Messung: ungültige Eingaben werden mit 400 abgelehnt', () => {
     [{ zeit: '2026-12-01T25:00:00Z' }, /Zeitpunkt/],
     [{ zeit: 1796109240000 }, /Zeitpunkt/],
     [{ zeit: '2019-12-31T23:59:59Z' }, /vor dem 01\.01\.2020/],
-    [{ zeit: jetztIso(11) }, /Zukunft/],
     [{ tpm: undefined }, /TPM/],
     [{ tpm: '18.5' }, /TPM/],
     [{ tpm: -0.1 }, /TPM/],
@@ -527,7 +526,12 @@ test('Prüfung Ölwechsel, Einstellungen und Fritteusen', () => {
     { id: 'wechsel-0001', fritteuseId: 'f1', zeit, visum: 'AB', bemerkung: 'Öl ersetzt' },
   );
   erwarte400(() => pruefeOelwechselEingabe({ id: 'wechsel-0001', fritteuseId: 'f1', zeit, bemerkung: 'x'.repeat(201) }), /Bemerkung/);
-  erwarte400(() => pruefeOelwechselEingabe({ id: 'wechsel-0001', fritteuseId: 'f1', zeit: jetztIso(30) }), /Zukunft/);
+  // Uhr des Handys geht vor: der Zeitpunkt wird auf die Server-Zeit gesetzt, nichts geht verloren
+  const jetztMs = Date.parse('2026-12-01T10:00:00.000Z');
+  assert.equal(pruefeOelwechselEingabe({ id: 'wechsel-0001', fritteuseId: 'f1', zeit: '2026-12-01T10:30:00.000Z' }, jetztMs).zeit, '2026-12-01T10:00:00.000Z');
+  assert.equal(pruefeMessungEingabe({ ...{ id: 'messung-0001', fritteuseId: 'f1', tpm: 18.5, temp: 172, quelle: 'manuell' }, zeit: '2026-12-02T10:00:00.000Z' }, jetztMs).zeit, '2026-12-01T10:00:00.000Z');
+  assert.equal(pruefeOelwechselEingabe({ id: 'wechsel-0001', fritteuseId: 'f1', zeit, test: true }).test, true);
+  erwarte400(() => pruefeZeit('2026-12-01T10:30:00.000Z', jetztMs), /Zukunft/);
 
   assert.deepEqual(pruefeEinstellungenEingabe({ grenzwert: 22.54, zeitzone: 'Asia/Tokyo', unbekannt: 1 }), { grenzwert: 22.5 });
   assert.deepEqual(pruefeEinstellungenEingabe({ kanalzuordnung: null }), { kanalzuordnung: null });
@@ -636,4 +640,35 @@ test('Backup-Prüfung: nimmt eigene Backups an und lehnt Unbrauchbares mit klare
   mitGeloeschtem.messungen[0].fritteuseId = 'f99';
   mitGeloeschtem.messungen[0].geloescht = true;
   assert.equal(pruefeBackup(mitGeloeschtem).messungen[0].geloescht, true);
+});
+
+test('Defekte Datei mit vorhandenem Tages-Backup: das jüngste gültige Backup wird geladen und gemeldet', async (t) => {
+  const ordner = await tempOrdner(t);
+  const still = { info() {}, warn() {}, fehler() {}, laut() {} };
+  const erster = await Speicher.oeffne({ dataDir: ordner, log: still });
+  await erster.messungAnlegen(messung({ tpm: 26.5 }));
+  await erster.schliessen();
+  const gut = await fs.readFile(path.join(ordner, 'daten.json'), 'utf8');
+  await fs.writeFile(path.join(ordner, 'backups', 'daten-2026-11-29.json'), gut);
+  await fs.writeFile(path.join(ordner, 'backups', 'daten-2026-11-30.json'), '{kaputt'); // jüngstes ist unlesbar
+  for (const name of await fs.readdir(path.join(ordner, 'backups'))) {
+    if (!/2026-11-(29|30)/.test(name)) await fs.rm(path.join(ordner, 'backups', name));
+  }
+  await fs.writeFile(path.join(ordner, 'daten.json'), gut.slice(0, Math.floor(gut.length * 0.7)));
+
+  const speicher = await Speicher.oeffne({ dataDir: ordner, log: still });
+  assert.deepEqual(speicher.startHinweis, { art: 'aus-backup', backupTag: '2026-11-29' });
+  assert.equal(speicher.daten.messungen.length, 1);
+  assert.equal(speicher.daten.messungen[0].tpm, 26.5);
+  assert.ok(speicher.defekteDatei);
+  await speicher.schliessen();
+
+  // ohne brauchbares Backup: leerer Start, und es entsteht kein leeres Tages-Backup
+  const leer = await tempOrdner(t);
+  await fs.writeFile(path.join(leer, 'daten.json'), '{kaputt');
+  const ohne = await Speicher.oeffne({ dataDir: leer, log: still });
+  assert.deepEqual(ohne.startHinweis, { art: 'leer' });
+  const backups = await fs.readdir(path.join(leer, 'backups')).catch(() => []);
+  assert.deepEqual(backups.filter((n) => /^daten-\d/.test(n)), []);
+  await ohne.schliessen();
 });

@@ -45,8 +45,12 @@ const merke = (k, v) => { try { speicher.setItem(k, v); } catch { fluechtig.set(
 
 // ---------------------------------------------------------------- Demo-Modus (Simulator)
 
+// Per Adresse (?simulator=1) lässt sich der Demo-Modus nur lokal einschalten (Tests, Ausprobieren am
+// PC). Im Internet geht das nur bewusst in den Einstellungen – ein fremder Link darf kein Handy in
+// den Demo-Modus versetzen.
 const adresse = new URL(window.location.href);
-if (adresse.searchParams.get('simulator') === '1') merke('fk_simulator', '1');
+const lokaleAdresse = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+if (adresse.searchParams.get('simulator') === '1' && lokaleAdresse) merke('fk_simulator', '1');
 if (adresse.searchParams.get('simulator') === '0') speicher.removeItem('fk_simulator');
 const simulatorAktiv = speicher.getItem('fk_simulator') === '1';
 
@@ -66,7 +70,8 @@ if (simulatorAktiv) {
   window.__sim = sim;
   window.__geraet = geraet;
 }
-const ablauf = new Messablauf();
+// Test-Einträge zählen nur auf dem Gerät im Demo-Modus; alle anderen Geräte übergehen sie.
+const ablauf = new Messablauf({ mitTest: simulatorAktiv });
 
 const app = {
   api,
@@ -304,7 +309,7 @@ app.pruefungAntwort = async (stimmt) => {
     zeichne();
   } else {
     app.oeffneKanaele();
-    app.toast('Die letzte Messung enthält falsche Werte. Bitte im Verlauf löschen und nach dem Zuordnen neu messen.', 'warnung', 12000);
+    app.toast('Die bisherigen Messungen mit diesem Gerät können falsche Werte enthalten. Bitte im Verlauf prüfen und nach dem Zuordnen neu messen.', 'warnung', 12000);
   }
 };
 
@@ -382,6 +387,7 @@ app.speichereMessung = (fritteuseId, wert, quelle) => {
 
 app.speichereOelwechsel = ({ fritteuseId, zeit, bemerkung, visum }) => {
   const daten = baueOelwechsel({ id: neueId(), fritteuseId, zeit, visum, bemerkung });
+  if (simulatorAktiv) daten.test = true; // Demo-Modus: zählt nicht im echten Betrieb und nicht im Export
   const oelwechsel = zustand.erfasseOelwechsel(daten);
   app.toast(`Ölwechsel für ${fritteusenName(app.state, fritteuseId)} erfasst`, 'ok');
   zeichne();
@@ -397,11 +403,12 @@ async function bearbeiteWarteschlange() {
   try {
     while (warteschlange.length) {
       if (!zustand.geladen || !ablauf.statusListe(app.state).length) return; // warten, bis Daten da sind
-      const { wert, quelle } = warteschlange[0];
+      const { wert, quelle, nachfragen } = warteschlange[0];
       const entscheid = ablauf.entscheide(app.state);
-      let fritteuseId = entscheid.aktion === 'speichern' ? entscheid.fritteuseId : null;
+      let fritteuseId = entscheid.aktion === 'speichern' && !nachfragen ? entscheid.fritteuseId : null;
       if (fritteuseId == null) {
         signalGespeichert();
+        if (nachfragen) app.toast('Das Messgerät meldet denselben Wert wie bei der letzten Messung. Neue Messung? Dann bitte zuordnen – sonst verwerfen.', 'info', 10000);
         fritteuseId = await dialogZuordnen(app, wert);
       }
       warteschlange.shift();
@@ -486,8 +493,9 @@ geraet.addEventListener('live', (e) => {
 geraet.addEventListener('messung', (e) => {
   schliesseAbbruchFrage();
   app.bt.live = null;
-  const { tpm, temp, erkennung, zeit } = e.detail;
-  warteschlange.push({ wert: { tpm, temp, erkennung, zeit: zeit instanceof Date ? zeit : new Date() }, quelle: quelleFuer(geraet.istSimulator) });
+  const { tpm, temp, erkennung, zeit, wiederholung } = e.detail;
+  // Derselbe Wert wie zuvor nach einer Pause: neue Fritteuse oder Wiederholung des Geräts? Nachfragen.
+  warteschlange.push({ wert: { tpm, temp, erkennung, zeit: zeit instanceof Date ? zeit : new Date() }, quelle: quelleFuer(geraet.istSimulator), nachfragen: !!wiederholung });
   bearbeiteWarteschlange();
   zeichne();
 });
@@ -541,9 +549,11 @@ geraet.addEventListener('unklar', () => {
   zeichne();
 });
 
-geraet.addEventListener('antwortfehlt', () => {
+geraet.addEventListener('antwortfehlt', (e) => {
   app.bt.antwortFehlt = true;
-  app.toast('Das Messgerät antwortet nicht. Ist die testo Smart App geschlossen?', 'warnung');
+  app.toast(e.detail?.grund === 'pruefsumme'
+    ? 'Die Daten des Messgeräts kommen beschädigt an und werden nicht übernommen. Bitte in den Einstellungen unter «Diagnose» das Protokoll teilen.'
+    : 'Das Messgerät antwortet nicht. Ist die testo Smart App geschlossen?', 'warnung', 10000);
   zeichne();
 });
 
@@ -580,7 +590,8 @@ zustand.addEventListener('verworfen', (e) => {
   const was = art === 'messung'
     ? `Messung (${fritteusenName(app.state, daten.fritteuseId)}, ${werteText(daten.tpm, daten.temp)})`
     : `Ölwechsel (${fritteusenName(app.state, daten.fritteuseId)})`;
-  app.toast(`${was} wurde vom Server abgelehnt: ${text}`, 'fehler', 15000);
+  // Bleibt stehen, bis jemand die Meldung antippt – ein abgelehnter Eintrag darf nicht übersehen werden.
+  app.toast(`${was} wurde NICHT gespeichert: ${text} Bitte neu erfassen. (Antippen zum Schliessen)`, 'fehler', 0);
 });
 
 let gestartet = false;
@@ -588,8 +599,10 @@ let anmeldung = null;
 /** Zeigt den Anmelde-Dialog (höchstens einmal gleichzeitig). */
 function zeigeAnmelden() {
   if (!anmeldung) {
+    app.anmeldungOffen = true;
     anmeldung = dialogAnmelden(app).then(() => {
       anmeldung = null;
+      app.anmeldungOffen = false;
       if (gestartet) {
         zustand.ladeState();
         zustand.verbindeEreignisse();

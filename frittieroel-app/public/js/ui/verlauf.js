@@ -51,8 +51,8 @@ export function erstelleVerlauf(app, wurzel) {
       !istMessung && satz.bemerkung && el('span', { class: 'zeile-bemerkung' }, satz.bemerkung),
       ueberschritten && el('span', { class: 'zeile-warnung' }, icon('warnung'), 'Grenzwert überschritten'),
       (satz.quelle === 'simulator' || satz.quelle === 'manuell' || e.ausstehend) && el('span', { class: 'zeile-marken' },
-        satz.quelle === 'simulator' && el('span', { class: 'marke marke-test' }, 'TEST'),
-        satz.quelle === 'manuell' && el('span', { class: 'marke marke-hand' }, 'Von Hand'),
+        (satz.quelle === 'simulator' || satz.test === true) && el('span', { class: 'marke marke-test' }, 'TEST'),
+        satz.quelle === 'manuell' && el('span', { class: 'marke marke-hand' }, 'Manuell'),
         e.ausstehend && el('span', { class: 'marke marke-wartet' }, icon('uhr'), 'wird gesendet'))),
     icon('weiter', { klasse: 'zeile-pfeil' }));
   }

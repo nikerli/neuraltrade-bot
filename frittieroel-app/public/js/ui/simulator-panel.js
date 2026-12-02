@@ -24,6 +24,18 @@ export function erstelleSimulatorPanel(app) {
     return { tpm: zahl(tpm, 18.5), temp: zahl(temp, 172) };
   }
 
+  // Jede simulierte Messung ist ein neuer Tauchgang: zuerst «Fühler herausziehen» wie beim echten
+  // Gerät zwischen zwei Fritteusen, und kurz gegen Doppeltippen sperren.
+  let gesperrtBis = 0;
+  async function messe(modus) {
+    if (Date.now() < gesperrtBis) return;
+    gesperrtBis = Date.now() + 3000;
+    await simuliere(async () => {
+      await app.sim.simuliereHerausziehen();
+      await app.sim.simuliereMessung({ ...werte(), modus });
+    });
+  }
+
   async function simuliere(aktion) {
     try {
       await aktion();
@@ -35,14 +47,14 @@ export function erstelleSimulatorPanel(app) {
   panel.append(
     el('div', { class: 'sim-kopf' },
       el('span', { class: 'marke marke-test' }, 'Demo'),
-      knopf('Messung simulieren', { art: 'primaer', klein: true, testid: 'sim-messung', onclick: () => simuliere(() => app.sim.simuliereMessung({ ...werte(), modus: 'einzelwert' })) }),
+      knopf('Messung simulieren', { art: 'primaer', klein: true, testid: 'sim-messung', onclick: () => messe('einzelwert') }),
       umschalter),
     koerper);
 
   koerper.append(
     el('div', { class: 'feld-reihe' }, feld('TPM in %', tpm), feld('Temperatur in °C', temp)),
     el('div', { class: 'knopf-zeile' },
-      knopf('Messung mit Verlauf', { klein: true, testid: 'sim-strom', onclick: () => simuliere(() => app.sim.simuliereMessung({ ...werte(), modus: 'strom' })) }),
+      knopf('Messung mit Verlauf', { klein: true, testid: 'sim-strom', onclick: () => messe('strom') }),
       knopf('Fühler herausziehen', { klein: true, testid: 'sim-heraus', onclick: () => simuliere(() => app.sim.simuliereHerausziehen()) })));
 
   /** Höhe des Bedienfelds als CSS-Variable: Inhalt und Meldungen halten so Abstand zu ihm. */

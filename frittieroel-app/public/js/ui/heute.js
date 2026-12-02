@@ -3,7 +3,7 @@
 import { el, knopf, setzeInhalt } from './dom.js';
 import { icon, spinner } from './icons.js';
 import { formatWert } from '../shared/status.js';
-import { formatDatum, formatUhrzeit, formatDatumZeit } from '../shared/zeit.js';
+import { formatDatum, formatUhrzeit, formatDatumZeit, tagKeyAnzeige } from '../shared/zeit.js';
 import { fortschritt, warnungText, werteText } from '../messablauf.js';
 
 const TEXT_KEIN_BLUETOOTH = 'Dieser Browser unterstützt kein Bluetooth. Android/PC: Chrome oder Edge verwenden. ' +
@@ -127,10 +127,21 @@ export function erstelleHeute(app, wurzel) {
     const f = fortschritt(statusListe);
     const balken = el('div', { class: 'fortschritt-balken', 'aria-hidden': 'true' },
       statusListe.map((s) => el('span', { class: s.erledigt ? 'voll' : '' })));
+    // Auf dem Handy liegen offene Fritteusen oft unterhalb des sichtbaren Bereichs: beim Namen nennen.
+    const offene = statusListe.filter((s) => !s.erledigt).map((s) => s.fritteuse.name);
+    const uhrFalsch = Math.abs(app.api.uhrVersatzMs ?? 0) > 120000;
+    const start = app.state.server?.startHinweis;
     setzeInhalt(fortschrittEl,
+      start && el('div', { class: 'hinweis hinweis-warnung', testid: 'hinweis-start' }, icon('warnung'),
+        el('p', null, start.art === 'aus-backup'
+          ? `Die Datendatei auf dem Server war beschädigt. Geladen wurde die Sicherung vom ${tagKeyAnzeige(start.backupTag)} – spätere Einträge fehlen. Bitte die letzten Messungen prüfen.`
+          : 'Die Datendatei auf dem Server war beschädigt und es gab keine Sicherung: Die App ist leer gestartet. Unter Einstellungen → Daten lässt sich ein Backup wiederherstellen.')),
+      uhrFalsch && el('div', { class: 'hinweis hinweis-warnung', testid: 'hinweis-uhr' }, icon('uhr'),
+        el('p', null, 'Die Uhr dieses Geräts geht falsch. Bitte «Datum und Uhrzeit automatisch» einschalten – sonst stimmen die Zeiten der Einträge nicht.')),
       el('p', { class: `fortschritt${f.alle ? ' fortschritt-fertig' : ''}`, testid: 'fortschritt', data: { erledigt: f.erledigt, gesamt: f.gesamt } },
         f.alle && icon('haken'), el('span', null, f.text)),
-      balken);
+      balken,
+      !f.alle && offene.length > 0 && el('p', { class: 'fortschritt-offen', testid: 'fortschritt-offen' }, `Offen: ${offene.join(', ')}`));
   }
 
   // ------------------------------------------------------------ Karten
@@ -179,7 +190,9 @@ export function erstelleHeute(app, wurzel) {
           el('p', { class: `wert${m.ueberschritten ? ' wert-rot' : ''}`, testid: 'wert-tpm' },
             el('span', { class: 'wert-zahl' }, formatWert(m.tpm)), ' ', el('span', { class: 'wert-einheit' }, '% TPM')),
           el('p', { class: 'wert', testid: 'wert-temp' },
-            el('span', { class: 'wert-zahl' }, formatWert(m.temp)), ' ', el('span', { class: 'wert-einheit' }, '°C'))),
+            m.temp == null
+              ? el('span', { class: 'wert-einheit' }, 'Temperatur nicht erfasst')
+              : [el('span', { class: 'wert-zahl' }, formatWert(m.temp)), ' ', el('span', { class: 'wert-einheit' }, '°C')])),
         el('p', { class: 'karte-meta' },
           `Gemessen um ${formatUhrzeit(m.zeit, zone)}`,
           s.heuteAlle.length > 1 && ` · ${s.heuteAlle.length} Messungen heute`,
@@ -227,8 +240,8 @@ export function erstelleHeute(app, wurzel) {
   function zeichneKarten(statusListe, aktivId) {
     if (!app.zustand.geladen) {
       setzeInhalt(karten, el('div', { class: 'karte leer' },
-        el('p', null, app.zustand.online ? 'Daten werden geladen …' : 'Keine Verbindung zum Server und noch keine gespeicherten Daten auf diesem Gerät.'),
-        !app.zustand.online && knopf('Erneut versuchen', { symbol: icon('wiederholen'), onclick: () => app.zustand.pruefeVerbindung() })));
+        el('p', null, app.anmeldungOffen ? 'Bitte anmelden.' : app.zustand.online ? 'Daten werden geladen …' : 'Keine Verbindung zum Server und noch keine gespeicherten Daten auf diesem Gerät.'),
+        !app.zustand.online && !app.anmeldungOffen && knopf('Erneut versuchen', { symbol: icon('wiederholen'), onclick: () => app.zustand.pruefeVerbindung() })));
       return;
     }
     if (!statusListe.length) {
@@ -259,7 +272,7 @@ export function erstelleHeute(app, wurzel) {
     return JSON.stringify([
       app.zustand.geladen, app.zustand.online, state.einstellungen.zeitzone, aktivId,
       bt.unterstuetzt, bt.status, bt.geraeteName, bt.fehler, bt.antwortFehlt, bt.kanaeleUnklar, !!bt.live,
-      app.pruefung,
+      app.pruefung, state.server?.startHinweis ?? null, Math.abs(app.api.uhrVersatzMs ?? 0) > 120000, !!app.anmeldungOffen,
       statusListe.map((s) => [
         s.fritteuse.id, s.fritteuse.name, s.heuteAlle.length, kurz(s.heute), kurz(s.letzteMessung), kurz(s.warnung),
         s.letzterOelwechsel && [s.letzterOelwechsel.id, s.letzterOelwechsel.zeit, !!s.letzterOelwechsel._ausstehend],

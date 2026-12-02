@@ -31,7 +31,7 @@ export function erstelleToast(behaelter) {
   /**
    * @param {string} text
    * @param {'ok'|'fehler'|'warnung'|'info'} [art]
-   * @param {number} [dauerMs]
+   * @param {number} [dauerMs] 0 = bleibt, bis sie angetippt wird
    */
   function zeige(text, art = 'ok', dauerMs = null) {
     const dauer = dauerMs ?? (art === 'fehler' ? 8000 : art === 'warnung' ? 6000 : 4000);
@@ -40,7 +40,9 @@ export function erstelleToast(behaelter) {
     while (behaelter.childElementCount >= MAX_SICHTBAR) behaelter.firstElementChild.remove();
     behaelter.append(meldung);
     nachOben();
-    setTimeout(() => entferne(meldung), dauer);
+    // Antippen schliesst die Meldung; mit dauerMs = 0 bleibt sie bis dahin stehen.
+    meldung.addEventListener('click', () => entferne(meldung));
+    if (dauer > 0) setTimeout(() => entferne(meldung), dauer);
     return meldung;
   }
 

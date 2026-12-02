@@ -175,9 +175,10 @@ export function zuordnungText(zuordnung) {
 export class Messablauf {
   #tag = null;
 
-  /** @param {{jetzt?: () => Date}} [opt] */
-  constructor({ jetzt = () => new Date() } = {}) {
+  /** @param {{jetzt?: () => Date, mitTest?: boolean}} [opt] mitTest: Demo-Modus, Test-Einträge zählen mit */
+  constructor({ jetzt = () => new Date(), mitTest = false } = {}) {
     this.jetzt = jetzt;
+    this.mitTest = mitTest;
     this.handwahl = null; // von Hand gewählte Fritteuse
     this.zeiger = null;   // zuletzt gemessene Fritteuse (ab der nächsten wird weitergesucht)
   }
@@ -192,7 +193,7 @@ export class Messablauf {
   }
 
   statusListe(state) {
-    return fritteusenStatus(state, this.jetzt());
+    return fritteusenStatus(state, this.jetzt(), { mitTest: this.mitTest });
   }
 
   /** id der Fritteuse an der Reihe oder null. */

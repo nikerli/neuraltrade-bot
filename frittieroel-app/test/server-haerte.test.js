@@ -342,9 +342,12 @@ test('Anmelde-Bremse (Zugang): Sperre endet mit dem Zeitfenster, Gesamtgrenze sc
   // nach langer Pause ist alles vergessen
   assert.equal(zugang.sperreSekunden('203.0.113.7', t0 + 3 * FENSTER_MS), 0);
 
-  // 100 Fehlversuche von lauter verschiedenen (gefälschten) Adressen sperren die Anmeldung für alle
+  // 100 Fehlversuche von verschiedenen Adressen sperren Unbeteiligte NICHT (sonst könnte jemand
+  // von aussen jede neue Anmeldung blockieren); erst massenhaftes Raten (2000) bremst alle.
   const t1 = t0 + 10 * FENSTER_MS;
   for (let i = 0; i < 100; i++) zugang.fehlversuch(`198.51.100.${i}`, t1 + i);
+  assert.equal(zugang.sperreSekunden('192.0.2.1', t1 + 150), 0);
+  for (let i = 100; i < 2000; i++) zugang.fehlversuch(`198.51.${100 + (i >> 8)}.${i & 255}`, t1 + 100);
   assert.ok(zugang.sperreSekunden('192.0.2.1', t1 + 200) > 0, 'Gesamtgrenze greift auch für unbeteiligte Adressen');
   assert.equal(zugang.sperreSekunden('192.0.2.1', t1 + FENSTER_MS + 100), 0);
 
@@ -373,9 +376,11 @@ test('Anmelde-Bremse hinter einem Proxy: X-Real-IP zählt, wenn X-Forwarded-For 
   for (let i = 0; i < 10; i++) erwarteFehler(await login(s, `falsch-${i}`, { 'X-Real-IP': '203.0.113.20' }), 401);
   erwarteFehler(await login(s, 'Fritten-2026', { 'X-Real-IP': '203.0.113.20' }), 429, /Zu viele/);
   assert.equal((await login(s, 'Fritten-2026', { 'X-Real-IP': '203.0.113.21' })).status, 200, 'andere Adresse ist nicht gesperrt');
-  // X-Forwarded-For hat Vorrang vor X-Real-IP
-  assert.equal((await login(s, 'Fritten-2026', { 'X-Forwarded-For': '203.0.113.22', 'X-Real-IP': '203.0.113.20' })).status, 200);
-  erwarteFehler(await login(s, 'Fritten-2026', { 'X-Forwarded-For': '203.0.113.20, 10.0.0.1', 'X-Real-IP': '203.0.113.23' }), 429);
+  // X-Real-IP (vom Proxy gesetzt) hat Vorrang; ein vom Client gewähltes X-Forwarded-For hilft nicht
+  erwarteFehler(await login(s, 'Fritten-2026', { 'X-Forwarded-For': '203.0.113.22', 'X-Real-IP': '203.0.113.20' }), 429);
+  // ohne X-Real-IP zählt der LETZTE Eintrag von X-Forwarded-For (den hängt der Proxy an)
+  erwarteFehler(await login(s, 'Fritten-2026', { 'X-Forwarded-For': '10.0.0.1, 203.0.113.20' }), 429);
+  assert.equal((await login(s, 'Fritten-2026', { 'X-Forwarded-For': '203.0.113.20, 203.0.113.25' })).status, 200);
   // überlange oder merkwürdige Werte bringen nichts durcheinander
   for (const wert of ['x'.repeat(5000), ',', ' , ', '::ffff:203.0.113.20', '"203.0.113.24"']) {
     const antwort = await login(s, 'falsch', { 'X-Real-IP': wert });
@@ -808,7 +813,7 @@ test('Backup-Rundreise: alles, was die API erzeugen kann, lässt sich sichern un
   assert.equal(antwort.status, 200, antwort.text);
   assert.deepEqual(antwort.json, { ok: true, rev: 1 });
   const nachher = (await anfrage(ziel.url, '/api/state')).json;
-  assert.deepEqual({ ...nachher, rev: 0 }, { ...vorher, rev: 0 });
+  assert.deepEqual({ ...nachher, rev: 0, server: null }, { ...vorher, rev: 0, server: null });
   // und das Backup des wiederhergestellten Servers ist (bis auf rev) Byte für Byte dasselbe
   const zweites = await anfrage(ziel.url, '/api/backup');
   const ohneRev = (text) => text.replace(/"rev":\d+/, '"rev":0');

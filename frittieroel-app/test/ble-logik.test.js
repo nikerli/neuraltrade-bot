@@ -143,17 +143,21 @@ test('Passende gespeicherte Zuordnung wird nie ersetzt, egal in welcher Reihenfo
   assert.equal(k.zuordnung.bestaetigt, true);
 });
 
-test('Gerät meldet mitten in der Sitzung auf anderen Kanälen: neu erkannt, alte Werte stören nicht', () => {
+test('Zuordnung, die an diesem Gerät schon Messwerte geliefert hat, wird nie automatisch ersetzt', () => {
   const k = new KanalZuordnung({ zuordnung: { tpm: 'Measurement.Values#65', temp: 'Measurement.Values#3', bestaetigt: true } });
   assert.deepEqual(k.verarbeite(liste([0x41, 18.5], [0x03, 172.0]), 0).messwert, { tpm: 18.5, temp: 172, t: 0, hold: false });
-  // 3.3 s später: Werte unter anderen Namen, die gespeicherten Kanäle bleiben stumm
-  assert.deepEqual(k.verarbeite(benannt('TPM', 20.5), 3300), {});
-  assert.deepEqual(k.verarbeite(benannt('Temperature', 168.4), 3340), {});
-  assert.deepEqual(k.pruefe(5000), {});
-  const r = k.pruefe(5900);
-  assert.equal(r.neuErkannt.tpm, 'TPM');
-  assert.equal(r.neuErkannt.temp, 'Temperature');
-  assert.deepEqual(r.messwert, { tpm: 20.5, temp: 168.4, t: 5900, hold: false });
+  // 10 s später: Zusatzwerte (z.B. Sollwert, Umgebung) auf anderen Kanälen
+  assert.deepEqual(k.verarbeite(benannt('Sollwert', 24.0), 10000), {});
+  assert.deepEqual(k.verarbeite(benannt('Umgebung', 45.0), 10040), {});
+  assert.deepEqual(k.pruefe(13000), {});
+  assert.deepEqual(k.pruefe(16000), {});
+  assert.equal(k.zuordnung.tpm, 'Measurement.Values#65');
+  assert.equal(k.zuordnung.bestaetigt, true);
+  // Nach der Wahl eines (anderen) Geräts beginnt die Beobachtung neu
+  k.neuesGeraet();
+  k.verarbeite(benannt('TPM', 20.5), 20000);
+  k.verarbeite(benannt('Temperature', 168.4), 20040);
+  assert.equal(k.pruefe(22600).neuErkannt.tpm, 'TPM');
 });
 
 test('Unpassende gespeicherte Zuordnung und mehrdeutige Werte -> Rückfrage statt Raten', () => {
@@ -314,4 +318,85 @@ test('Nach dem Wiederverbinden wird der bereits gespeicherte Wert nicht doppelt 
   einzel.neuVerbunden(60000);
   assert.deepEqual(einzel.wert({ tpm: 18.5, temp: 172, t: 61000 }), []);
   assert.deepEqual(einzel.tick(70000), []);
+});
+
+test('Verbindungsabbruch in echter Reihenfolge: der gehaltene Wert wird nach dem Neuverbinden nicht doppelt gespeichert', () => {
+  const strom = new MessErkennung();
+  let t = 0;
+  const alle = [];
+  for (let i = 0; i < 8; i++) { alle.push(...strom.wert({ tpm: 18.5, temp: 172, t })); t += 800; }
+  assert.equal(alle.filter((e) => e.typ === 'messung').length, 1);
+  assert.deepEqual(strom.verbindungVerloren(t), []); // abgeschlossene Messung bleibt gesperrt
+  strom.neuVerbunden(t + 3000);
+  const nachher = [];
+  for (let i = 0; i < 20; i++) nachher.push(...strom.wert({ tpm: 18.5, temp: 172, t: t + 3500 + i * 800 }));
+  assert.equal(nachher.filter((e) => e.typ === 'messung').length, 0);
+
+  // Eine LAUFENDE Messung wird beim Abbruch verworfen
+  const laufend = new MessErkennung();
+  laufend.wert({ tpm: 10, temp: 150, t: 0 });
+  laufend.wert({ tpm: 12, temp: 160, t: 800 });
+  assert.equal(laufend.verbindungVerloren(1000)[0].typ, 'bereit');
+});
+
+test('Wertestrom ohne Einfrieren: 90 s im selben Öl ergeben genau eine Messung', () => {
+  const e = new MessErkennung();
+  const messungen = [];
+  for (let i = 0; i * 800 <= 90000; i++) {
+    const rauschen = (i % 3 - 1) * 0.1;
+    const naehe = Math.min(1, i / 10);
+    messungen.push(...e.wert({ tpm: 18.5 * naehe + rauschen, temp: 100 + 72 * naehe + rauschen, t: i * 800 })
+      .filter((x) => x.typ === 'messung'));
+  }
+  assert.equal(messungen.length, 1);
+  assert.equal(messungen[0].erkennung, 'stabil');
+  // Nächste Fritteuse mit klar anderem Wert wird wieder erkannt
+  const naechste = [];
+  for (let i = 0; i < 40; i++) naechste.push(...e.wert({ tpm: 22.5 + (i % 3 - 1) * 0.1, temp: 165, t: 100000 + i * 800 }));
+  assert.equal(naechste.filter((x) => x.typ === 'messung').length, 1);
+});
+
+test('Hold-Meldung: TPM und Temperatur in zwei Rahmen ergeben nur eine Messung', () => {
+  const e = new MessErkennung();
+  const a = e.wert({ tpm: 18.5, temp: 171.2, t: 3210, hold: true });
+  const b = e.wert({ tpm: 18.5, temp: 172.0, t: 3220, hold: true });
+  assert.equal(a.filter((x) => x.typ === 'messung').length, 1);
+  assert.deepEqual(b, []);
+});
+
+test('Gleicher Wert nach einer Pause wird als Wiederholung markiert (App fragt nach)', () => {
+  const e = new MessErkennung();
+  e.wert({ tpm: 18.5, temp: 172, t: 0 });
+  e.wert({ tpm: 18.5, temp: 172, t: 300 }); // Gerät sendet den Endwert doppelt
+  const erste = e.tick(3000);
+  assert.equal(erste[0].typ, 'messung');
+  assert.equal(erste[0].wiederholung, undefined);
+  assert.equal(e.stromModus, false); // ein doppelter Wert macht noch keinen Wertestrom
+  e.wert({ tpm: 18.5, temp: 172, t: 40000 });
+  const zweite = e.tick(43000);
+  assert.equal(zweite[0].typ, 'messung');
+  assert.equal(zweite[0].wiederholung, true);
+  // anderer Wert: normale Messung ohne Markierung
+  e.wert({ tpm: 21, temp: 168, t: 80000 });
+  assert.equal(e.tick(83000)[0].wiederholung, undefined);
+});
+
+test('Verspäteter Zeitgeber: zwei Tauchgänge gehen nicht verloren und behalten ihre Zeit', () => {
+  const e = new MessErkennung();
+  e.wert({ tpm: 18.5, temp: 172, t: 0 });
+  const r = e.wert({ tpm: 21, temp: 168, t: 40000 }); // noch kein tick dazwischen
+  const m = r.filter((x) => x.typ === 'messung');
+  assert.deepEqual([m.length, m[0].tpm, m[0].t], [1, 18.5, 0]);
+  const spaet = e.tick(600000);
+  assert.deepEqual([spaet[0].typ, spaet[0].tpm, spaet[0].t], ['messung', 21, 40000]);
+});
+
+test('Zweiter abgerissener Wertestrom nach einer überholten Rückfrage wird wieder gemeldet', () => {
+  const e = new MessErkennung();
+  e.wert({ tpm: 10, temp: 150, t: 0 });
+  e.wert({ tpm: 12, temp: 160, t: 800 });
+  assert.equal(e.tick(7000)[0].typ, 'abbruch');
+  e.wert({ tpm: 11, temp: 151, t: 60000 });
+  e.wert({ tpm: 13, temp: 161, t: 60800 });
+  assert.equal(e.tick(67000)[0].typ, 'abbruch');
 });

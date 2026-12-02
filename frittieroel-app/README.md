@@ -52,30 +52,54 @@ npm start
 Dann im Chrome oder Edge `http://localhost:3000` öffnen. Der PC braucht Bluetooth, wenn er selbst messen
 soll. Die Daten liegen im Ordner `frittieroel-app/data/`.
 
+**Wichtig:** Der PC bedient jedes Gerät im selben Netz (auch im Gäste-WLAN, falls der PC dort hängt).
+Deshalb einen Zugangscode setzen: im Ordner `frittieroel-app` eine Textdatei mit dem Namen `.env`
+anlegen, Inhalt eine Zeile, dann den Server neu starten:
+
+```
+ZUGANGSCODE=Hier-einen-langen-Code-waehlen-2026
+```
+
 Zum Ausprobieren ohne Messgerät: **Einstellungen → Bluetooth → Demo-Modus (Simulator)** einschalten.
-Simulierte Messungen sind als «TEST» markiert und erscheinen nie im Export.
+Test-Einträge sind als «TEST» markiert, zählen nur auf Geräten im Demo-Modus, erscheinen nie im Export
+und lassen sich im Verlauf löschen.
 
 ## Bereitstellen im Internet (damit alle Handys dieselben Daten sehen)
 
 Die App braucht einen kleinen Server mit https. Beispiel **Railway** (dort läuft bereits der Bot dieses
-Repositories – die App wird als eigener, zweiter Dienst angelegt):
+Repositories – die App wird als eigener, zweiter Dienst angelegt). Diese Schritte konnten beim Bau nicht
+auf einem echten Railway-Konto durchgespielt werden; die Bezeichnungen in Railway können leicht abweichen.
 
-1. In Railway im Projekt **New → GitHub Repo** und dieses Repository wählen.
-2. Im neuen Dienst unter **Settings**:
+1. Die App liegt im Branch `claude/frittierol-kontroll-app-3zku7l`. Entweder diesen Branch zuerst in
+   den Hauptbranch übernehmen oder in Schritt 3 unter **Settings → Source** diesen Branch wählen.
+2. In Railway im Projekt einen **leeren Dienst** anlegen (**New → Empty Service**). So startet nichts,
+   bevor alles eingestellt ist.
+3. Im neuen Dienst unter **Settings**:
+   - **Source**: dieses GitHub-Repository (und den Branch aus Schritt 1)
    - **Root Directory**: `/frittieroel-app`
-   - **Config as Code → Config File Path**: `/frittieroel-app/railway.toml`
-     (sonst verwendet Railway die Datei des Bots im Hauptordner)
-3. **Volume hinzufügen** (Rechtsklick auf den Dienst → *Attach Volume*), Mount Path z.B. `/data`.
-   Ohne Volume gehen bei jedem Neustart **alle Messungen verloren**. Die App erkennt das Volume
-   automatisch.
-4. Unter **Variables** setzen:
-   - `ZUGANGSCODE` – ein Code, den nur das Team kennt. Ohne ihn kann jede Person mit dem Link die Daten
-     sehen und ändern.
-5. Unter **Settings → Networking → Generate Domain** eine Adresse erzeugen. Diese `https://…`-Adresse
+   - **Custom Start Command**: `node server/server.js`
+   - **Healthcheck Path**: `/api/health`
+   - **Watch Paths**: `/frittieroel-app/**` (damit Änderungen am Bot die App nicht neu starten)
+   - Falls Railway «Config as Code → Config File Path» anbietet: `/frittieroel-app/railway.toml`.
+     Nötig ist das nicht – die Angaben oben genügen.
+4. **Volume hinzufügen** (*Attach Volume*), Mount Path z.B. `/data`. Ohne Volume gehen bei jedem
+   Neustart **alle Messungen verloren**. Die App erkennt das Volume automatisch.
+5. Unter **Variables** setzen:
+   - `ZUGANGSCODE` – der einzige Schutz der Daten im Internet. **Mindestens 10 Zeichen, Buchstaben und
+     Ziffern gemischt**, nicht der Name des Restaurants, keine reine Zahl (ein vierstelliger Code liesse
+     sich in etwa einem Tag durchprobieren). Die App warnt in den Einstellungen, wenn der Code zu
+     schwach ist.
+6. Unter **Settings → Networking → Generate Domain** eine Adresse erzeugen. Diese `https://…`-Adresse
    auf allen Handys öffnen.
 
 Jeder andere Anbieter, der Node.js mit https und einem dauerhaften Datenordner bietet, funktioniert
-ebenso.
+ebenso (hinter einem eigenen Reverse-Proxy zusätzlich `TRUST_PROXY=1` setzen).
+
+### Aktualisieren
+
+Nach einer neuen Version auf dem Server genügt es, die App auf dem Handy **einmal zu schliessen und
+neu zu öffnen** (oder die Seite neu zu laden). Eine noch offene App läuft bis dahin mit der alten
+Version weiter.
 
 ### Einstellungen des Servers (Umgebungsvariablen)
 
@@ -83,8 +107,12 @@ ebenso.
 |---|---|---|
 | `PORT` | Port des Servers | `3000` |
 | `DATA_DIR` | Ordner für die Daten | Railway-Volume, sonst `./data` |
-| `ZUGANGSCODE` | Zugangscode für die App | leer = kein Schutz |
+| `ZUGANGSCODE` | Zugangscode für die App (mind. 10 Zeichen, Buchstaben und Ziffern) | leer = kein Schutz |
 | `ZEITZONE` | Zeitzone des Betriebs (bestimmt, was «heute» ist) | `Europe/Zurich` |
+| `HOST` | Adresse, an der der Server lauscht | `0.0.0.0` (alle) |
+| `TRUST_PROXY` | `1`, wenn ein eigener Reverse-Proxy davor steht (auf Railway automatisch) | aus |
+
+Am PC können diese Werte in der Datei `.env` im Ordner `frittieroel-app` stehen.
 
 ### App auf den Startbildschirm legen
 
@@ -114,10 +142,12 @@ ebenso.
 | Was passiert | Was tun |
 |---|---|
 | Gerät erscheint nicht in der Liste | testo Smart App wirklich beendet? Gerät aus- und einschalten. Sonst: **Einstellungen → Bluetooth → Diagnose → «Alle Bluetooth-Geräte anzeigen»** ankreuzen und erneut verbinden. |
-| «Verbunden, aber das Gerät antwortet nicht» | Gerät in den Bluetooth-Einstellungen des Handys/PCs koppeln (am PC unter Windows nötig), dann erneut verbinden. |
+| «Das Messgerät antwortet nicht.» | Gerät in den Bluetooth-Einstellungen des Handys/PCs koppeln (am PC unter Windows nötig), dann erneut verbinden. |
 | Verbunden, aber nach Auto-Hold kommt kein Wert | **Diagnose** öffnen, eine Messung durchführen, dann **GATT-Übersicht erstellen** und **Protokoll teilen**. Mit diesem Protokoll lässt sich die Anbindung anpassen. |
 | App fragt «Kanäle zuordnen» | Das Gerät meldet mehrere Werte. In der Liste den Wert antippen, der der TPM-Anzeige am Gerät entspricht, und den für die Temperatur. Gilt danach für alle Handys. |
-| Werte stimmen nicht mit dem Gerät überein | **Einstellungen → Bluetooth → Kanäle neu zuordnen**. Falsche Messung im Verlauf löschen. |
+| Werte stimmen nicht mit dem Gerät überein | **Einstellungen → Bluetooth → Kanäle neu zuordnen**. Falsche Messungen im Verlauf löschen. |
+| App fragt «Messwert zuordnen», obwohl eine Fritteuse offen ist | Das Gerät hat denselben Wert wie bei der letzten Messung gemeldet. Wenn es eine neue Messung war: Fritteuse antippen. Sonst «Verwerfen». |
+| Hinweis «Die Uhr dieses Geräts geht falsch» | Am Handy «Datum und Uhrzeit automatisch» einschalten. Sonst stimmen die Zeiten im Nachweis nicht. |
 
 In der Zwischenzeit: **Messwert von Hand erfassen** (Link auf der Startseite). Solche Einträge sind im
 Export als «Manuell» gekennzeichnet.
@@ -148,6 +178,8 @@ Handbuch).
 
 - Der Server legt täglich eine Sicherung im Datenordner unter `backups/` ab (die letzten 60 Tage).
 - Unter **Einstellungen → Daten** lässt sich jederzeit ein Backup herunterladen und wieder einspielen.
+- Ist die Datendatei einmal beschädigt, lädt der Server selbst die jüngste Tages-Sicherung und zeigt
+  das auf der Startseite an.
 - Empfehlung: einmal im Monat ein Backup herunterladen und das PDF des Monats ablegen.
 
 ---
@@ -163,11 +195,13 @@ frittieroel-app/
     js/ui/           Bildschirme und Dialoge
   test/              Unit- und Integrationstests (node:test)
   e2e/               Tests im echten Browser (Playwright)
+  tools/             Hilfsskripte
 ```
 
 ```bash
 npm test            # Protokoll, Messerkennung, Server, Export
-npm run test:e2e    # kompletter Ablauf im Browser (benötigt Playwright)
+npm run test:e2e    # kompletter Ablauf im Browser (benötigt Playwright: npm install --no-save playwright;
+                    # ohne Playwright werden diese Tests übersprungen, nicht bestanden)
 ```
 
 ### Bluetooth-Protokoll: Quellen

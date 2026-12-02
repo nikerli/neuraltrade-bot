@@ -31,15 +31,18 @@ const nachZeit = (a, b) => (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : 0);
 /**
  * Status jeder aktiven Fritteuse.
  * @returns {Array<{fritteuse, heuteAlle, heute, letzteMessung, letzterOelwechsel, warnung, erledigt}>}
+ *   Ohne mitTest werden Test-Messungen (quelle 'simulator') und Test-Ölwechsel (test: true) übergangen.
  *   heute             – jüngste Messung des heutigen Tages (oder null)
  *   warnung           – jüngste Messung mit überschrittenem Grenzwert, die NACH dem letzten
  *                       Ölwechsel liegt (oder null). Bleibt bestehen, bis ein Ölwechsel erfasst ist.
  */
-export function fritteusenStatus(state, jetzt = new Date()) {
+export function fritteusenStatus(state, jetzt = new Date(), { mitTest = false } = {}) {
   const zeitzone = state.einstellungen?.zeitzone;
   const heuteKey = tagKey(jetzt, zeitzone);
-  const messungen = (state.messungen || []).slice().sort(nachZeit);
-  const oelwechsel = (state.oelwechsel || []).slice().sort(nachZeit);
+  // Test-Einträge aus dem Demo-Modus zählen im echten Betrieb nicht (mitTest: nur das Demo-Gerät).
+  const echt = (liste) => (mitTest ? liste : liste.filter((e) => e.quelle !== 'simulator' && e.test !== true));
+  const messungen = echt(state.messungen || []).slice().sort(nachZeit);
+  const oelwechsel = echt(state.oelwechsel || []).slice().sort(nachZeit);
 
   return aktiveFritteusen(state).map((fritteuse) => {
     const eigene = messungen.filter((m) => m.fritteuseId === fritteuse.id);

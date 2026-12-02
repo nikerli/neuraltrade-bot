@@ -6,7 +6,7 @@
 // - /api/* wird NIE zwischengespeichert (Messdaten, Ereignis-Kanal, Exporte).
 // Bei jeder Änderung an der Dateiliste oder am Verhalten die Version erhöhen.
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const PRAEFIX = 'frittieroel-';
 const CACHE = `${PRAEFIX}${VERSION}`;
 
@@ -79,6 +79,11 @@ self.addEventListener('fetch', (ereignis) => {
   ereignis.respondWith(antworte(ereignis, anfrage, url));
 });
 
+// Netz zuerst: Nach einem Update läuft sofort die neue App (ein Start genügt, nie gemischte
+// Versionen). Der Zwischenspeicher springt nur ein, wenn der Server nicht innert 3 s antwortet
+// (offline, schlechtes WLAN). Symbole ändern sich nie und kommen direkt aus dem Zwischenspeicher.
+const NETZ_ZEITLIMIT_MS = 3000;
+
 async function antworte(ereignis, anfrage, url) {
   const cache = await caches.open(CACHE);
   // Die Startseite hat immer denselben Inhalt, egal mit welchen Parametern sie aufgerufen wird.
@@ -86,13 +91,22 @@ async function antworte(ereignis, anfrage, url) {
   const schluessel = istStartseite ? '/' : anfrage;
   const ausCache = await cache.match(schluessel);
 
-  const vomNetz = fetch(anfrage).then(async (antwort) => {
+  const vomNetz = fetch(anfrage, { cache: 'no-cache' }).then(async (antwort) => {
     if (speicherbar(antwort)) await cache.put(schluessel, antwort.clone());
     return antwort;
   });
 
-  if (ausCache) {
+  if (ausCache && url.pathname.startsWith('/icons/')) {
     ereignis.waitUntil(vomNetz.catch(() => { /* offline: beim nächsten Mal */ }));
+    return ausCache;
+  }
+  if (ausCache) {
+    ereignis.waitUntil(vomNetz.catch(() => { /* offline */ }));
+    const zeitlimit = new Promise((fertig) => { setTimeout(() => fertig(null), NETZ_ZEITLIMIT_MS); });
+    try {
+      const antwort = await Promise.race([vomNetz, zeitlimit]);
+      if (antwort && (antwort.ok || antwort.status === 304)) return antwort;
+    } catch { /* offline */ }
     return ausCache;
   }
   try {

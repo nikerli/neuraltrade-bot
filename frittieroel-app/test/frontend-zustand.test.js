@@ -37,7 +37,7 @@ function speicherAttrappe(anfang = {}) {
 }
 
 const netzFehler = () => Object.assign(new Error('Keine Verbindung zum Server.'), { netzwerk: true, status: 0 });
-const httpFehler = (status, text = 'Fehler') => Object.assign(new Error(text), { netzwerk: false, status });
+const httpFehler = (status, text = 'Fehler', vomServer = true) => Object.assign(new Error(text), { netzwerk: false, status, vomServer });
 
 /** Server-Attrappe mit demselben Verhalten wie die echte API (idempotent, rev + 1 je Änderung). */
 function apiAttrappe(start = serverState()) {
@@ -261,6 +261,8 @@ test('outboxEntscheid', () => {
   assert.equal(outboxEntscheid(httpFehler(400)), 'verwerfen');
   assert.equal(outboxEntscheid(httpFehler(404)), 'verwerfen');
   assert.equal(outboxEntscheid(httpFehler(413)), 'verwerfen');
+  assert.equal(outboxEntscheid(httpFehler(404, 'Application not found', false)), 'behalten', 'Fehlerseite eines Proxys: Messung behalten');
+  assert.equal(outboxEntscheid(httpFehler(400, 'Bad Request', false)), 'behalten');
   assert.equal(outboxEntscheid(httpFehler(403)), 'behalten', 'Herkunftsprüfung: Messung nicht verlieren');
   assert.equal(outboxEntscheid(new Error('irgendwas')), 'behalten');
   assert.equal(outboxEntscheid(undefined), 'behalten');

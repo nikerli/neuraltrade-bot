@@ -197,6 +197,8 @@ export class Speicher {
   #geschlossen = false;
   /** Pfad der beim Start als defekt umbenannten Datei (sonst null). */
   defekteDatei = null;
+  /** Was beim Start nach einer defekten Datei geschah: { art: 'aus-backup', backupTag } | { art: 'leer' } | null. */
+  startHinweis = null;
 
   constructor({ dataDir, zeitzone = null, log = null }) {
     this.#ordner = path.resolve(dataDir);
@@ -271,7 +273,19 @@ export class Speicher {
         daten = pruefeGeladeneDaten(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
       } catch (e) {
         await this.#sichereDefekteDatei(e);
-        daten = standardDaten(this.#zeitzoneVorgabe ?? STANDARD_ZEITZONE);
+        // Lieber das jüngste gültige Tages-Backup laden als leer starten: höchstens ein Tag fehlt,
+        // Warnungen und Einstellungen bleiben erhalten.
+        const ausBackup = await this.#ladeJuengstesBackup();
+        if (ausBackup) {
+          daten = ausBackup.daten;
+          this.startHinweis = { art: 'aus-backup', backupTag: ausBackup.tag };
+          this.#log.laut(`Geladen wurde das Tages-Backup vom ${ausBackup.tag}. Spätere Einträge fehlen.`);
+        } else {
+          daten = standardDaten(this.#zeitzoneVorgabe ?? STANDARD_ZEITZONE);
+          this.startHinweis = { art: 'leer' };
+          // Kein Tages-Backup aus dem leeren Stand anlegen.
+          this.#backupTag = tagKey(new Date(), daten.einstellungen.zeitzone);
+        }
         neuSchreiben = true;
       }
     }
@@ -290,6 +304,21 @@ export class Speicher {
       }
     }
     await this.#taeglichesBackup();
+  }
+
+  /** Jüngstes Tages-Backup, das sich fehlerfrei lesen lässt (oder null). */
+  async #ladeJuengstesBackup() {
+    let namen = [];
+    try {
+      namen = (await fs.readdir(this.#backupOrdner)).filter((n) => TAGES_BACKUP.test(n)).sort().reverse();
+    } catch { return null; }
+    for (const name of namen) {
+      try {
+        const text = await fs.readFile(path.join(this.#backupOrdner, name), 'utf8');
+        return { daten: pruefeGeladeneDaten(JSON.parse(text)), tag: name.slice(6, 16) };
+      } catch { /* nächstes versuchen */ }
+    }
+    return null;
   }
 
   async #entferneTmpDateien() {
@@ -314,7 +343,7 @@ export class Speicher {
       neuestes = (await fs.readdir(this.#backupOrdner)).filter((n) => TAGES_BACKUP.test(n)).sort().pop() ?? null;
     } catch { /* kein Backup-Ordner */ }
     this.#log.laut(
-      'DATENDATEI DEFEKT – die App startet mit LEEREN Standarddaten!',
+      'DATENDATEI DEFEKT!',
       `Grund: ${ursache.message}`,
       `Die defekte Datei wurde NICHT überschrieben, sondern gesichert als: ${ziel}`,
       neuestes
@@ -459,6 +488,7 @@ export class Speicher {
       if (d.oelwechsel.length >= MAX_OELWECHSEL) throw new ApiFehler(507, 'Der Speicher für Ölwechsel ist voll.');
       const oelwechsel = { id: eingabe.id, fritteuseId: eingabe.fritteuseId, zeit: eingabe.zeit };
       for (const feld of ['visum', 'bemerkung']) if (eingabe[feld]) oelwechsel[feld] = eingabe[feld];
+      if (eingabe.test === true) oelwechsel.test = true;
       oelwechsel.erstelltAm = jetzt.toISOString();
       return {
         daten: { ...d, oelwechsel: [...d.oelwechsel, oelwechsel] },
@@ -545,7 +575,8 @@ export class Speicher {
    */
   wiederherstellen(backup) {
     return this.#aendere((d) => {
-      const zeitzone = this.#zeitzoneVorgabe ?? backup.einstellungen.zeitzone ?? d.einstellungen.zeitzone;
+      // Die Zeitzone gehört zum Betrieb/Server und lässt sich in der App nicht ändern: nie aus der Datei übernehmen.
+      const zeitzone = this.#zeitzoneVorgabe ?? d.einstellungen.zeitzone ?? backup.einstellungen.zeitzone;
       return {
         daten: {
           einstellungen: { ...backup.einstellungen, zeitzone },

@@ -87,7 +87,7 @@ async function schliesseAlarmFallsOffen(seite) {
 test('FERTIG-Kriterium: testo nacheinander in 3 Fritteusen – alles automatisch gespeichert, richtig zugeordnet, zweites Handy sieht es sofort', { skip: ohnePlaywright, timeout: 120000 }, async () => {
   const { url } = await neuerServer();
   const a = await handy(url, { simulator: true });
-  const b = await handy(url);
+  const b = await handy(url, { simulator: true });
 
   // Beim Öffnen: alle drei offen, Fritteuse 1 ist an der Reihe
   for (const id of ['f1', 'f2', 'f3']) await a.seite.waitForSelector(karte(id, '[data-status="offen"]'));
@@ -133,7 +133,7 @@ test('FERTIG-Kriterium: testo nacheinander in 3 Fritteusen – alles automatisch
 test('Grenzwert-Warnung: deutlicher Alarm, bleibt sichtbar bis ein Ölwechsel erfasst ist', { skip: ohnePlaywright, timeout: 90000 }, async () => {
   const { url } = await neuerServer();
   const a = await handy(url, { simulator: true });
-  const b = await handy(url);
+  const b = await handy(url, { simulator: true });
   await verbinde(a.seite);
 
   await messe(a.seite, { tpm: 25.5, temp: 174.0 }); // über dem Standard-Grenzwert 24 %
@@ -202,7 +202,10 @@ test('Passt die gemerkte Kanalzuordnung nicht zum Messgerät, kommt die Messung 
   // Erste Messung: Kanäle werden erkannt und gemerkt (Kanal-Liste)
   await messe(a.seite, { tpm: 18.5, temp: 172.0, modus: 'einzelwert' });
   await a.seite.waitForSelector(karte('f1', '[data-status="erledigt"]'), T);
-  // Zweite Messung kommt auf ganz anderen Kanälen (benannte Einzelwerte) – wie bei einem anderen Gerät
+  // Ein anderes Messgerät wird verbunden: es meldet auf ganz anderen Kanälen (benannte Einzelwerte)
+  await a.seite.click('[data-testid="trennen"]');
+  await a.seite.waitForFunction(() => window.__geraet?.status === 'getrennt', null, T);
+  await verbinde(a.seite);
   await messe(a.seite, { tpm: 20.5, temp: 168.4, modus: 'benannt' });
   await a.seite.waitForSelector(karte('f2', '[data-status="erledigt"]'), T);
   assert.match(await a.seite.textContent(`${karte('f2')} [data-testid="wert-tpm"]`), /20\.5/);
@@ -271,7 +274,7 @@ test('Export: Excel und PDF für einen frei gewählten Zeitraum herunterladen', 
   assert.ok((await post('/api/oelwechsel', { id: 'e2e-wechsel-1', fritteuseId: 'f2', zeit: '2026-11-12T08:00:00.000Z', visum: 'AM', bemerkung: 'nach Warnung' })).ok);
   assert.ok((await post('/api/messungen', { id: 'e2e-simulator-1', fritteuseId: 'f1', zeit: '2026-11-11T09:00:00.000Z', tpm: 33.3, temp: 170, quelle: 'simulator' })).ok);
 
-  const a = await handy(url);
+  const a = await handy(url, { simulator: true });
   await a.seite.click('[data-testid="tab-export"]');
   await a.seite.fill('[data-testid="export-von"]', '2026-11-11');
   await a.seite.fill('[data-testid="export-bis"]', '2026-11-12');

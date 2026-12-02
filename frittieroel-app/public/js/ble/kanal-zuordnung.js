@@ -53,6 +53,12 @@ export class KanalZuordnung {
     this.fremdSeit = null;
   }
 
+  /** Ein (möglicherweise anderes) Gerät wurde gewählt: alte Beobachtungen vergessen. */
+  neuesGeraet() {
+    this.letzte.clear();
+    this.fremdSeit = null;
+  }
+
   /** Zuletzt gemeldete Werte (für den Dialog "Kanäle zuordnen" und die Diagnose). */
   letzteWerte() {
     return [...this.letzte.values()].sort((a, b) => a.schluessel.localeCompare(b.schluessel));
@@ -94,8 +100,11 @@ export class KanalZuordnung {
     if (!geaendert.has(kTpm) && !geaendert.has(kTemp)) {
       // Werte nur auf anderen Kanälen. Schweigen die gespeicherten Kanäle schon länger, merken,
       // seit wann das so ist – pruefe() entscheidet dann, ob die Zuordnung zu diesem Gerät passt.
+      // Nur wenn die gespeicherten Kanäle an diesem Gerät noch NIE gemeldet wurden: Hat die Zuordnung
+      // hier schon Messwerte geliefert, wird sie nie automatisch ersetzt (Zusatzwerte wie Akku oder
+      // Sollwert dürfen keine Messung auslösen).
       if (this.fremdSeit == null &&
-          t - this.#zuletztGespeichert() >= this.wechselMs &&
+          this.#zuletztGespeichert() === -Infinity &&
           this.#kandidaten(t).some((e) => geaendert.has(e.schluessel))) {
         this.fremdSeit = t;
       }

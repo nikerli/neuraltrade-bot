@@ -105,7 +105,11 @@ export function erstelleEinstellungen(app, wurzel) {
   const fritteuseNeu = knopf('Fritteuse hinzufügen', {
     symbol: icon('plus'), testid: 'neue-fritteuse',
     onclick: () => {
-      entwurf.push({ name: `Fritteuse ${entwurf.length + 1}` });
+      // Erster freier Name «Fritteuse n» (auch inaktive Fritteusen zählen, sie stehen im Export).
+      const belegt = new Set([...(app.state.fritteusen || []), ...entwurf].map((f) => String(f.name).trim().toLowerCase()));
+      let n = 1;
+      while (belegt.has(`fritteuse ${n}`)) n++;
+      entwurf.push({ name: `Fritteuse ${n}` });
       fritteusenSchmutzig = true;
       zeichneFritteusen();
       const felder = fritteusenListe.querySelectorAll('input');
@@ -167,6 +171,10 @@ export function erstelleEinstellungen(app, wurzel) {
     const namen = entwurf.map((f) => f.name.trim());
     if (namen.some((n) => n.length < 1 || n.length > 40)) {
       app.toast('Jede Fritteuse braucht einen Namen (höchstens 40 Zeichen).', 'fehler');
+      return;
+    }
+    if (new Set(namen.map((n) => n.toLowerCase())).size !== namen.length) {
+      app.toast('Zwei Fritteusen haben denselben Namen. Bitte unterschiedlich benennen.', 'fehler');
       return;
     }
     const bleibt = new Set(entwurf.map((f) => f.id).filter(Boolean));
@@ -298,7 +306,7 @@ export function erstelleEinstellungen(app, wurzel) {
         el('span', { class: 'schalter-text' },
           el('strong', null, 'Demo-Modus (Simulator)'),
           el('span', null, 'Zum Ausprobieren und Schulen ohne Messgerät: Die App verbindet sich mit einem simulierten testo 270 BT. ' +
-            'Messungen aus dem Demo-Modus sind als TEST markiert und erscheinen nicht im Export.'))),
+            'Zum Ausprobieren ohne Messgerät. Test-Einträge sind als TEST markiert, zählen nur auf Geräten im Demo-Modus und erscheinen nicht im Export. Sie lassen sich im Verlauf löschen.'))),
       el('div', { class: 'knopf-zeile' },
         knopf('Diagnose', { symbol: icon('info'), testid: 'diagnose-oeffnen', onclick: () => app.oeffneDiagnose() }))),
     abschnitt('Daten',
@@ -356,10 +364,13 @@ export function erstelleEinstellungen(app, wurzel) {
     demoSchalter.checked = app.simulatorAktiv;
 
     const mitCode = !!state.server?.zugangscodeAktiv;
-    if (mitCode !== zugangGezeichnet) {
-      zugangGezeichnet = mitCode;
+    const schwach = !!state.server?.zugangscodeSchwach;
+    if (`${mitCode}${schwach}` !== zugangGezeichnet) {
+      zugangGezeichnet = `${mitCode}${schwach}`;
       setzeInhalt(zugang, mitCode
       ? [
+        schwach && el('div', { class: 'hinweis hinweis-warnung', testid: 'hinweis-code-schwach' }, icon('warnung'),
+          el('p', null, 'Der Zugangscode ist leicht zu erraten (kurz oder nur Ziffern). Bitte auf dem Server einen längeren Code setzen: mindestens 10 Zeichen mit Buchstaben und Ziffern.')),
         el('p', { class: 'abschnitt-text' }, 'Die App ist mit einem Zugangscode geschützt. Dieses Gerät bleibt angemeldet, bis Sie sich abmelden.'),
         el('div', { class: 'knopf-zeile' }, knopf('Abmelden', { symbol: icon('abmelden'), testid: 'abmelden', onclick: () => app.abmelden() })),
       ]

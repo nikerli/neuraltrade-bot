@@ -108,14 +108,18 @@ export function leseIsoZeit(wert) {
 
 /**
  * Prüft einen Zeitpunkt und gibt ihn normalisiert als ISO-String in UTC zurück.
- * @param {number} jetztMs  aktuelle Zeit; null = keine Zukunftsprüfung (Backup)
+ * @param {number} jetztMs  aktuelle Zeit; null = keine Zukunftsprüfung (gespeicherte Daten)
+ * @param {object} [opt]
+ * @param {boolean} [opt.begrenzen]  Zeitpunkte in der Zukunft auf die Server-Zeit setzen statt ablehnen.
+ *   So geht keine Messung verloren, nur weil die Uhr eines Handys vorgeht.
  */
-export function pruefeZeit(wert, jetztMs, bezeichnung = 'Der Zeitpunkt') {
+export function pruefeZeit(wert, jetztMs, bezeichnung = 'Der Zeitpunkt', { begrenzen = false } = {}) {
   const ms = leseIsoZeit(wert);
   if (ms === null) {
     throw fehler(`${bezeichnung} ist ungültig (erwartet: ISO-Format mit Zeitzone, z.B. 2026-12-01T07:14:00.000Z).`);
   }
   if (ms < FRUEHESTE_ZEIT_MS) throw fehler(`${bezeichnung} liegt vor dem 01.01.2020.`);
+  if (jetztMs !== null && begrenzen && ms > jetztMs) return new Date(jetztMs).toISOString();
   if (jetztMs !== null && ms > jetztMs + ZUKUNFT_TOLERANZ_MS) throw fehler(`${bezeichnung} liegt in der Zukunft.`);
   return new Date(ms).toISOString();
 }
@@ -166,7 +170,7 @@ const ERKENNUNG = ['erkennung', { max: MAX_LAENGE.erkennung, bezeichnung: 'Die E
 export function pruefeMessungEingabe(body, jetztMs = Date.now()) {
   const id = pruefeEintragId(body.id);
   const fritteuseId = pruefeFritteuseIdForm(body.fritteuseId);
-  const zeit = pruefeZeit(body.zeit, jetztMs, 'Der Zeitpunkt der Messung');
+  const zeit = pruefeZeit(body.zeit, jetztMs, 'Der Zeitpunkt der Messung', { begrenzen: true });
   if (!QUELLEN.includes(body.quelle)) {
     throw fehler('Die Quelle muss «bluetooth», «manuell» oder «simulator» sein.');
   }
@@ -192,8 +196,9 @@ export function pruefeOelwechselEingabe(body, jetztMs = Date.now()) {
   const oelwechsel = {
     id: pruefeEintragId(body.id),
     fritteuseId: pruefeFritteuseIdForm(body.fritteuseId),
-    zeit: pruefeZeit(body.zeit, jetztMs, 'Der Zeitpunkt des Ölwechsels'),
+    zeit: pruefeZeit(body.zeit, jetztMs, 'Der Zeitpunkt des Ölwechsels', { begrenzen: true }),
   };
+  if (body.test === true) oelwechsel.test = true; // im Demo-Modus erfasst: zählt nicht, wird nicht exportiert
   optionaleTexte(oelwechsel, body, [VISUM, BEMERKUNG]);
   return oelwechsel;
 }
@@ -416,7 +421,7 @@ function pruefeGespeicherteEinstellungen(roh) {
  * @returns {{ einstellungen, fritteusen, messungen, oelwechsel }} bereinigte Daten
  *          (einstellungen.zeitzone ist null, wenn das Backup keine gültige Zeitzone enthält)
  */
-export function pruefeBackup(roh) {
+export function pruefeBackup(roh, jetztMs = Date.now()) {
   if (!istObjekt(roh)) throw fehler('Die Datei ist kein gültiges Backup der Frittieröl-Kontrolle.');
   if (roh.version !== 1) throw fehler('Die Datei ist kein gültiges Backup der Frittieröl-Kontrolle (Version unbekannt).');
   for (const feld of ['fritteusen', 'messungen', 'oelwechsel']) {
@@ -430,5 +435,10 @@ export function pruefeBackup(roh) {
   const fritteuseIds = new Set(fritteusen.map((f) => f.id));
   const messungen = pruefeListe(roh.messungen, 'Messung', pruefeGespeicherteMessung, fritteuseIds);
   const oelwechsel = pruefeListe(roh.oelwechsel, 'Ölwechsel', pruefeGespeichertenOelwechsel, fritteuseIds);
+  // Einträge in der Zukunft liessen sich in der App nie mehr ausgleichen (eine Warnung bliebe für immer).
+  const zuSpaet = new Date(jetztMs + ZUKUNFT_TOLERANZ_MS).toISOString();
+  if ([...messungen, ...oelwechsel].some((e) => e.zeit > zuSpaet)) {
+    throw fehler('Backup ungültig: Es enthält Einträge mit einem Zeitpunkt in der Zukunft.');
+  }
   return { einstellungen, fritteusen, messungen, oelwechsel };
 }

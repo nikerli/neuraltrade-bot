@@ -77,6 +77,11 @@ export class Messgeraet extends EventTarget {
   #tick = null;
   #startZeit = 0;
   #empfangenSeitStart = 0;
+  #antwortenSeitStart = 0;   // Quittungen des Geräts seit den Startbefehlen
+  #werteSeitStart = 0;       // Messwert-/Text-Meldungen seit den Startbefehlen
+  #crcGut = 0;
+  #crcFalsch = 0;
+  #verbindungNr = 0;         // zählt jedes verbinden()/trennen()
   #antwortWaechter = null;
   #letztesUnklar = -Infinity;
   #sitzungNr = 0;        // erhöht sich bei jedem Verbindungsaufbau; alte Abläufe erkennen sich als veraltet
@@ -152,14 +157,20 @@ export class Messgeraet extends EventTarget {
 
     this.#geraet = geraet;
     this.#gewolltGetrennt = false;
+    this.#verbindungNr++;
+    this.#kanaele.neuesGeraet();
+    this.#crcGut = 0;
+    this.#crcFalsch = 0;
     geraet.addEventListener('gattserverdisconnected', this.#beiGetrennt);
     this.protokoll.schreibe('info', `Gerät gewählt: «${geraet.name ?? '(ohne Namen)'}» id=${geraet.id ?? '?'}`);
     this.#setzeStatus('verbinde');
     try {
       if (await this.#baueSitzungAuf()) this.#setzeStatus('verbunden');
     } catch (e) {
+      const abgebrochen = this.#gewolltGetrennt; // der Benutzer hat selbst «Abbrechen» getippt
       this.protokoll.schreibe('fehler', `Verbindungsaufbau fehlgeschlagen: ${e?.name}: ${e?.message}`);
       await this.trennen();
+      if (abgebrochen) throw fehler('abgebrochen', 'Verbinden abgebrochen.', e);
       if (e?.eigener) throw e;
       throw fehler('fehler', 'Die Verbindung zum Messgerät ist fehlgeschlagen. Gerät einschalten, testo Smart App schliessen und erneut versuchen.', e);
     }
@@ -239,6 +250,9 @@ export class Messgeraet extends EventTarget {
     this.#erkennung.neuVerbunden(this.jetzt());
     await this.#sendeStart('fortlaufend');
     if (veraltet()) return false;
+    if (!gatt.connected) {
+      throw fehler('fehler', 'Die Verbindung zum Messgerät ist beim Aufbau wieder abgebrochen. Bitte erneut verbinden.');
+    }
 
     this.#tick = setInterval(() => {
       const t = this.jetzt();
@@ -252,6 +266,8 @@ export class Messgeraet extends EventTarget {
   async #sendeStart(variante) {
     this.#startZeit = this.jetzt();
     this.#empfangenSeitStart = 0;
+    this.#antwortenSeitStart = 0;
+    this.#werteSeitStart = 0;
     for (const befehl of startBefehle(variante)) {
       await this.#schreibe(befehl);
       await warte(START_PAUSE_MS);
@@ -276,7 +292,9 @@ export class Messgeraet extends EventTarget {
   #ueberwacheAntwort(nr, variante) {
     clearTimeout(this.#antwortWaechter);
     this.#antwortWaechter = setTimeout(async () => {
-      if (nr !== this.#sitzungNr || this.#status === 'getrennt' || this.#empfangenSeitStart > 0) return;
+      if (nr !== this.#sitzungNr || this.#status === 'getrennt') return;
+      // Angenommen sind die Startbefehle, wenn Messwert-Meldungen kommen oder alle drei quittiert wurden.
+      if (this.#werteSeitStart > 0 || this.#antwortenSeitStart >= 3) return;
       if (variante === 'fortlaufend') {
         this.protokoll.schreibe('info', 'Keine Reaktion auf die Startbefehle – versuche Variante mit Sequenznummer 0.');
         try {
@@ -285,6 +303,10 @@ export class Messgeraet extends EventTarget {
         } catch (e) {
           this.protokoll.schreibe('fehler', `Startbefehle (Variante 0) fehlgeschlagen: ${e?.name}: ${e?.message}`);
         }
+        return;
+      }
+      if (this.#empfangenSeitStart > 0) {
+        this.protokoll.schreibe('info', 'Das Gerät hat nicht alle Startbefehle quittiert – warte auf Messwerte.');
         return;
       }
       this.protokoll.schreibe('fehler', 'Das Gerät reagiert nicht auf die Startbefehle.');
@@ -304,7 +326,19 @@ export class Messgeraet extends EventTarget {
     for (const frame of this.#sammler.fuettere(bytes, t)) {
       const n = dekodiere(frame);
       this.#protokolliere(n);
+      if (n.art === 'antwort') this.#antwortenSeitStart++;
+      else if (n.art === 'werte' || n.art === 'text') this.#werteSeitStart++;
       if (n.art !== 'werte') continue;
+      if (!n.crcOk) {
+        // Beschädigter Rahmen: nie als Messwert verwenden.
+        this.#crcFalsch++;
+        if (this.#crcFalsch === 3 && this.#crcGut === 0) {
+          this.protokoll.schreibe('fehler', 'Alle Messwert-Rahmen haben eine falsche Prüfsumme – Werte werden nicht übernommen.');
+          this.#sende('antwortfehlt', { grund: 'pruefsumme' });
+        }
+        continue;
+      }
+      this.#crcGut++;
       this.#verarbeiteZuordnung(this.#kanaele.verarbeite(n, t), t);
     }
   }
@@ -345,7 +379,7 @@ export class Messgeraet extends EventTarget {
         this.#sende('live', { tpm: e.tpm, temp: e.temp });
       } else if (e.typ === 'messung') {
         this.protokoll.schreibe('info', `MESSUNG erkannt (${e.erkennung}): ${e.tpm} % TPM, ${e.temp} °C`);
-        this.#sende('messung', { tpm: e.tpm, temp: e.temp, erkennung: e.erkennung, zeit: new Date(e.t) });
+        this.#sende('messung', { tpm: e.tpm, temp: e.temp, erkennung: e.erkennung, zeit: new Date(e.t), wiederholung: !!e.wiederholung });
       } else if (e.typ === 'bereit') {
         this.#sende('bereit', { abgebrochen: !!e.abgebrochen });
       } else if (e.typ === 'abbruch') {
@@ -366,6 +400,7 @@ export class Messgeraet extends EventTarget {
 
   async trennen() {
     this.#gewolltGetrennt = true;
+    this.#verbindungNr++;
     this.#sitzungNr++;
     this.#stoppeTimer();
     const geraet = this.#geraet;
@@ -375,7 +410,7 @@ export class Messgeraet extends EventTarget {
     this.#geraet = null;
     if (geraet) {
       geraet.removeEventListener('gattserverdisconnected', this.#beiGetrennt);
-      try { if (geraet.gatt?.connected) geraet.gatt.disconnect(); } catch { /* egal */ }
+      try { geraet.gatt?.disconnect(); } catch { /* egal */ } // bricht auch ein noch laufendes Verbinden ab
       this.protokoll.schreibe('info', 'Verbindung getrennt.');
     }
     this.#setzeStatus('getrennt');
@@ -385,14 +420,16 @@ export class Messgeraet extends EventTarget {
     // Während des ersten Verbindens behandelt verbinden() den Fehler selbst.
     if (this.#gewolltGetrennt || !this.#geraet || this.#status !== 'verbunden') return;
     const geraet = this.#geraet;
+    const verbindung = this.#verbindungNr;
+    const fremd = () => this.#gewolltGetrennt || this.#geraet !== geraet || this.#verbindungNr !== verbindung;
     this.#sitzungNr++; // laufende Abläufe der alten Sitzung beenden
     this.#stoppeTimer();
     this.protokoll.schreibe('info', 'Verbindung verloren – verbinde neu …');
     this.#setzeStatus('neuverbinden');
-    this.#verarbeiteEreignisse(this.#erkennung.ungueltig(this.jetzt()));
+    this.#verarbeiteEreignisse(this.#erkennung.verbindungVerloren(this.jetzt()));
     for (let versuch = 1; versuch <= NEUVERBINDEN_VERSUCHE; versuch++) {
       await warte(NEUVERBINDEN_PAUSE_MS);
-      if (this.#gewolltGetrennt || this.#geraet !== geraet) return; // inzwischen von Hand getrennt/neu verbunden
+      if (fremd()) return; // inzwischen von Hand getrennt/neu verbunden
       try {
         if (!(await this.#baueSitzungAuf())) return;
         this.protokoll.schreibe('info', `Wieder verbunden (Versuch ${versuch}).`);
@@ -402,7 +439,7 @@ export class Messgeraet extends EventTarget {
         this.protokoll.schreibe('info', `Neuverbinden, Versuch ${versuch}: ${e?.name}: ${e?.message}`);
       }
     }
-    if (this.#gewolltGetrennt || this.#geraet !== geraet) return;
+    if (fremd()) return;
     await this.trennen();
     this.#setzeStatus('getrennt', 'Die Verbindung zum Messgerät ging verloren. Bitte erneut verbinden.');
   }

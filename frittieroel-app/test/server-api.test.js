@@ -278,7 +278,6 @@ test('POST /api/messungen: ungültige Eingaben → 400, nichts wird gespeichert'
     [{ quelle: 'excel' }, /Quelle/],
     [{ zeit: 'heute' }, /Zeitpunkt/],
     [{ zeit: '2026-12-01T08:00:00' }, /Zeitpunkt/],
-    [{ zeit: jetztIso(11) }, /Zukunft/],
     [{ zeit: '2019-12-31T22:59:00.000Z' }, /2020/],
     [{ visum: 'ABCDEFGHIJKLM' }, /Visum/],
   ];
@@ -474,7 +473,6 @@ test('POST und DELETE /api/oelwechsel', async (t) => {
 
   erwarteFehler(await post(s.url, '/api/oelwechsel', { ...eingabe, id: uuid(), fritteuseId: 'nix' }), 400, /Unbekannte Fritteuse/);
   erwarteFehler(await post(s.url, '/api/oelwechsel', { ...eingabe, id: 'x' }), 400, /Kennung/);
-  erwarteFehler(await post(s.url, '/api/oelwechsel', { ...eingabe, id: uuid(), zeit: jetztIso(60) }), 400, /Zukunft/);
   erwarteFehler(await post(s.url, '/api/oelwechsel', { ...eingabe, id: uuid(), bemerkung: 'x'.repeat(201) }), 400, /Bemerkung/);
   erwarteFehler(await post(s.url, '/api/oelwechsel', { ...eingabe, id: uuid(), visum: 'x'.repeat(13) }), 400, /Visum/);
 
@@ -581,7 +579,8 @@ test('GET /api/events: bereit beim Verbinden, eine Änderung pro Mutation mit fo
   assert.equal(strom.kopf['x-accel-buffering'], 'no');
   erwarteSicherheitsKopfzeilen(strom);
   const bereit = await strom.warteAuf((e) => e.name === 'bereit');
-  assert.deepEqual(bereit.daten, { rev: 1 });
+  assert.equal(bereit.daten.rev, 1);
+  assert.match(bereit.daten.instanz, /^[0-9a-f-]{36}$/);
   await zweiter.warteAuf((e) => e.name === 'bereit');
 
   const m = (await post(s.url, '/api/messungen', messung({ tpm: 27.5, fritteuseId: 'f2' }))).json.messung;
@@ -742,7 +741,7 @@ test('Sitzungen überleben einen Neustart; ein geänderter Zugangscode macht sie
 
 test('Anmelde-Bremse: nach 10 Fehlversuchen 429 – pro Adresse', async (t) => {
   const s = await start(t, { zugangscode: 'Fritten-2026', trustProxy: true });
-  const von = (adresse) => ({ 'X-Forwarded-For': `${adresse}, 10.0.0.1` });
+  const von = (adresse) => ({ 'X-Forwarded-For': `10.0.0.1, ${adresse}` }); // der Proxy hängt die echte Adresse hinten an
 
   for (let i = 0; i < 10; i++) {
     erwarteFehler(await post(s.url, '/api/login', { code: `falsch-${i}` }, von('203.0.113.7')), 401);

@@ -18,6 +18,7 @@ export function erstelleExport(app, wurzel) {
         const z = zeitraumFuer(w.id, tagKey(app.jetzt(), app.zeitzone()));
         von.value = z.von;
         bis.value = z.bis;
+        vonHand = true;
         zeichne();
       },
     }, w.text)));
@@ -31,10 +32,13 @@ export function erstelleExport(app, wurzel) {
   const xlsx = link('xlsx', 'export-xlsx', 'tabelle', 'Excel herunterladen (.xlsx)', 'Tabelle mit Zusammenfassung');
   const pdf = link('pdf', 'export-pdf', 'datei', 'PDF herunterladen', 'Nachweis für die Lebensmittelkontrolle');
 
-  von.addEventListener('change', zeichne);
-  bis.addEventListener('change', zeichne);
-  von.addEventListener('input', zeichne);
-  bis.addEventListener('input', zeichne);
+  let vonHand = false;   // Zeitraum wurde vom Benutzer gewählt (Feld oder Schnellwahl)
+  let vorgabeTag = null; // Tag, an dem die Vorgabe gesetzt wurde
+  const gewaehlt = () => { vonHand = true; zeichne(); };
+  von.addEventListener('change', gewaehlt);
+  bis.addEventListener('change', gewaehlt);
+  von.addEventListener('input', gewaehlt);
+  bis.addEventListener('input', gewaehlt);
 
   setzeInhalt(wurzel,
     el('h2', { class: 'ansicht-titel' }, 'Export'),
@@ -68,11 +72,14 @@ export function erstelleExport(app, wurzel) {
   function zeichne() {
     const zone = app.zeitzone();
     const heute = tagKey(app.jetzt(), zone);
-    if (!gesetzt && app.zustand.geladen) {
+    // Vorgabe (laufender Monat bis heute). Bleibt die App über Mitternacht offen und wurde der
+    // Zeitraum nicht von Hand gewählt, wandert die Vorgabe mit dem Tag mit.
+    if (app.zustand.geladen && (!gesetzt || (!vonHand && vorgabeTag !== heute))) {
       const z = standardZeitraum(app.jetzt(), zone);
       von.value = z.von;
       bis.value = z.bis;
       gesetzt = true;
+      vorgabeTag = heute;
     }
     von.max = heute;
     bis.max = heute;
@@ -102,7 +109,7 @@ export function erstelleExport(app, wurzel) {
       }
       if (z.test) {
         teile.push(el('div', { class: 'hinweis hinweis-info' }, icon('info'),
-          el('p', null, `${z.test === 1 ? '1 Test-Messung' : `${z.test} Test-Messungen`} aus dem Demo-Modus ${z.test === 1 ? 'wird' : 'werden'} nicht exportiert.`)));
+          el('p', null, `${z.test === 1 ? '1 Test-Eintrag' : `${z.test} Test-Einträge`} aus dem Demo-Modus ${z.test === 1 ? 'wird' : 'werden'} nicht exportiert.`)));
       }
     } else {
       anzahl.textContent = '';

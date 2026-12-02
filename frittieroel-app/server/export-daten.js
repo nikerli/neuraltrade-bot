@@ -107,6 +107,7 @@ export function baueExportDaten(daten, von, bis, jetzt = new Date()) {
     });
   }
   for (const o of daten.oelwechsel) {
+    if (o.test === true) continue; // im Demo-Modus erfasst
     const gemeinsam = basis(o);
     if (!gemeinsam) continue;
     zeilen.push({
@@ -155,7 +156,8 @@ function kennzahlen(zeilen) {
     ueberschreitungen: messungen.filter((z) => z.ueberschritten).length,
     anzahlOelwechsel: zeilen.length - messungen.length,
     hoechsterTpm: werte.length ? werte.reduce((max, w) => (w > max ? w : max), -Infinity) : null,
-    durchschnittTpm: werte.length ? runde1(werte.reduce((summe, w) => summe + w, 0) / werte.length) : null,
+    // in ganzen Zehnteln rechnen: sonst rundet die Gleitkomma-Summe gelegentlich um 0.1 falsch
+    durchschnittTpm: werte.length ? Math.round(werte.reduce((summe, w) => summe + Math.round(w * 10), 0) / werte.length) / 10 : null,
   };
 }
 

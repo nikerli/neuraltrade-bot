@@ -72,7 +72,7 @@ test('fritteusenName / quelleText', () => {
   assert.equal(fritteusenName(state(), 'alt'), 'Alte Fritteuse');
   assert.equal(fritteusenName(state(), 'x'), 'Unbekannte Fritteuse');
   assert.equal(quelleText('bluetooth'), 'Bluetooth');
-  assert.equal(quelleText('manuell'), 'Von Hand');
+  assert.equal(quelleText('manuell'), 'Manuell');
   assert.match(quelleText('simulator'), /Test/);
   assert.equal(SEITENGROESSE, 150);
 });

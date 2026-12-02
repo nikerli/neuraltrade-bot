@@ -32,6 +32,8 @@ export const STANDARD_OPTIONEN = Object.freeze({
   abbruchMs: 6000,                // laufende Werte reissen ab -> Rückfrage statt automatisch speichern
   nachVerbindenMs: 5000,          // so lange nach dem Wiederverbinden wird der alte Wert ignoriert
   gleichToleranz: 0.05,
+  entsperrTpm: 1.5,               // im Wertestrom gilt erst eine so grosse Abweichung (% TPM)
+  entsperrTemp: 10,               // ... oder so viel (°C) als neuer Tauchgang
 });
 
 const BEREIT = 'bereit';
@@ -47,6 +49,8 @@ export class MessErkennung {
     this.letzterT = -Infinity;  // Zeitpunkt des letzten gültigen Werts
     this.gespeichert = null;    // zuletzt gemeldete Messung
     this.stromModus = false;    // true, sobald das Gerät erkennbar laufend Werte sendet
+    this.kurzFolge = 0;         // kurze Abstände in Folge
+    this.wiederholung = false;
     this.ignoriereGleichBis = -Infinity;
     this.abbruchGemeldet = false;
   }
@@ -74,7 +78,12 @@ export class MessErkennung {
     this.gespeichert = { tpm: wert.tpm, temp: wert.temp, t };
     this.fenster = [];
     this.abbruchGemeldet = false;
-    return [{ typ: 'messung', tpm: wert.tpm, temp: wert.temp, erkennung, t }];
+    const ereignis = { typ: 'messung', tpm: wert.tpm, temp: wert.temp, erkennung, t };
+    // Gleicher Wert wie die vorige Messung nach einer Pause: neue Messung oder Wiederholung des
+    // Geräts? Das lässt sich nicht unterscheiden – die App fragt nach.
+    if (this.wiederholung) ereignis.wiederholung = true;
+    this.wiederholung = false;
+    return [ereignis];
   }
 
   #beginne(wert) {
@@ -82,25 +91,59 @@ export class MessErkennung {
     this.fenster = [wert];
     this.startT = wert.t;
     this.abbruchGemeldet = false;
+    this.wiederholung = false;
+  }
+
+  /** Verbindung abgerissen: eine laufende Messung verwerfen, eine abgeschlossene bleibt gesperrt. */
+  verbindungVerloren(t) {
+    return this.zustand === MISST ? this.ungueltig(t) : [];
+  }
+
+  /** Weicht der Wert klar vom gespeicherten ab (mehr als Rauschen)? */
+  #klarAnders(wert) {
+    return Math.abs(wert.tpm - this.gespeichert.tpm) > this.o.entsperrTpm ||
+      Math.abs(wert.temp - this.gespeichert.temp) > this.o.entsperrTemp;
   }
 
   /**
    * Neuer Wert vom Gerät.
    * @param {{tpm:number, temp:number, t:number, hold?:boolean}} wert
-   * @returns {Array<{typ:'live'|'messung'|'bereit'|'abbruch', tpm?:number, temp?:number, erkennung?:string, t:number}>}
+   * @returns {Array<{typ:'live'|'messung'|'bereit'|'abbruch', tpm?:number, temp?:number, erkennung?:string, wiederholung?:boolean, t:number}>}
    */
   wert(wert) {
     if (!this.#gueltig(wert)) return this.ungueltig(wert.t);
     const abstand = wert.t - this.letzterT;
     this.letzterT = wert.t;
-    if (abstand >= 0 && abstand <= this.o.stromAbstandMs) this.stromModus = true;
+    // Laufender Wertestrom: erst nach mehreren kurzen Abständen in Folge; eine lange Pause hebt ihn auf.
+    if (abstand >= 0 && abstand <= this.o.stromAbstandMs) this.kurzFolge++;
+    else if (abstand >= this.o.neuPauseMs) this.kurzFolge = 0;
+    this.stromModus = this.kurzFolge >= 2;
+
+    // Ein noch offenes Fenster zuerst abschliessen, falls der Zeitgeber (tick) zu spät kam.
+    let vorab = [];
+    if (this.zustand === MISST && this.fenster.length) {
+      const letzter = this.fenster[this.fenster.length - 1];
+      const ruhe = wert.t - letzter.t;
+      const alleGleich = this.fenster.every((w) => this.#gleich(w, letzter));
+      if (alleGleich && ruhe >= this.o.einzelwertRuheMs) {
+        vorab = this.#abschliessen(letzter, 'einzelwert', letzter.t);
+      } else if (ruhe >= this.o.abbruchMs) {
+        this.zustand = BEREIT; // alter, abgerissener Strom: verwerfen
+        this.fenster = [];
+      }
+    }
 
     if (this.zustand === GESPERRT) {
+      let wiederholung = false;
       if (this.#gleich(wert, this.gespeichert)) {
         const neueEinzelmessung = !this.stromModus && abstand >= this.o.neuPauseMs && wert.t >= this.ignoriereGleichBis;
-        if (!neueEinzelmessung) return []; // derselbe gehaltene Wert wird wiederholt
+        if (!neueEinzelmessung) return vorab; // derselbe gehaltene Wert wird wiederholt
+        wiederholung = true;
+      } else if ((this.stromModus || wert.hold) && abstand < this.o.neuPauseMs && !this.#klarAnders(wert)) {
+        return vorab; // Rauschen um den gespeicherten Wert: derselbe Tauchgang
       }
       this.#beginne(wert);
+      this.wiederholung = wiederholung;
     } else if (this.zustand === BEREIT) {
       this.#beginne(wert);
     } else {
@@ -108,7 +151,7 @@ export class MessErkennung {
       if (this.fenster.length > 600) this.fenster.splice(0, this.fenster.length - 600);
     }
 
-    const ereignisse = [{ typ: 'live', tpm: wert.tpm, temp: wert.temp, t: wert.t }];
+    const ereignisse = vorab.concat([{ typ: 'live', tpm: wert.tpm, temp: wert.temp, t: wert.t }]);
     if (wert.hold) return ereignisse.concat(this.#abschliessen(wert, 'hold', wert.t));
 
     const o = this.o;
@@ -155,7 +198,7 @@ export class MessErkennung {
     const alleGleich = this.fenster.every((w) => this.#gleich(w, letzter));
     if (alleGleich && ruhe >= this.o.einzelwertRuheMs) {
       // Es kam nur ein Wert (ggf. wiederholt) und dann nichts mehr: das ist der gehaltene Endwert.
-      return this.#abschliessen(letzter, 'einzelwert', t);
+      return this.#abschliessen(letzter, 'einzelwert', letzter.t);
     }
     if (!alleGleich && ruhe >= this.o.abbruchMs && !this.abbruchGemeldet) {
       // Laufende Werte sind abgerissen, ohne dass ein Endwert erkennbar war.

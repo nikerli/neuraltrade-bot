@@ -17,7 +17,9 @@ export const SITZUNG_MAX_ALTER_S = 15552000; // 180 Tage
 export const MAX_FEHLVERSUCHE = 10;
 export const FENSTER_MS = 15 * 60 * 1000;
 // Zusätzliche Bremse über alle Adressen hinweg (falls jemand die Absender-Adresse fälscht).
-const MAX_FEHLVERSUCHE_GESAMT = 100;
+// Hoch angesetzt: Die Gesamtgrenze soll nur massenhaftes Raten bremsen. Wäre sie tief, könnte eine
+// fremde Person mit wenigen Anfragen pro Minute jede neue Anmeldung des Teams blockieren.
+const MAX_FEHLVERSUCHE_GESAMT = 2000;
 const MAX_SITZUNGEN = 500;
 const MAX_ADRESSEN = 5000;
 const TOKEN_MUSTER = /^[0-9a-f]{64}$/;

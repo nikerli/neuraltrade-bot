@@ -584,6 +584,9 @@ input[type="radio"], input[type="checkbox"]:not(.schalter) {
 .bt-wartet { background: var(--amber-bg); color: var(--amber); }
 
 .banner-halter:empty, .fortschritt-halter:empty { display: none; }
+/* Die Frage «Bitte einmal prüfen» bleibt beim Sprung zur nächsten Fritteuse im Bild. */
+.banner-halter { position: sticky; top: calc(var(--kopf-hoehe, 62px) + 6px); z-index: 15; }
+.fortschritt-offen { margin: 6px 0 0; font-size: 0.95rem; color: var(--text-2); }
 
 /* ---------------------------------------------------------------- Heute: Fortschritt */
 

@@ -27,7 +27,7 @@ export class EreignisVerteiler {
    * @param {string|null} sitzung  Hash der Sitzung (zum Trennen beim Abmelden)
    * @returns {boolean} false, wenn zu viele Verbindungen offen sind (Antwort ist dann noch unberührt)
    */
-  verbinde(req, res, rev, sitzung = null) {
+  verbinde(req, res, rev, sitzung = null, instanz = null) {
     if (this.#verbindungen.size >= MAX_VERBINDUNGEN) return false;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -38,7 +38,7 @@ export class EreignisVerteiler {
     req.socket.setTimeout(0);
     req.socket.setNoDelay(true);
     req.socket.setKeepAlive(true, 30000);
-    res.write(`retry: 3000\nevent: bereit\ndata: ${JSON.stringify({ rev })}\n\n`);
+    res.write(`retry: 3000\nevent: bereit\ndata: ${JSON.stringify(instanz ? { rev, instanz } : { rev })}\n\n`);
 
     this.#verbindungen.set(res, { sitzung });
     const trennen = () => this.#entferne(res);
