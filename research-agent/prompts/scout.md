@@ -28,7 +28,9 @@ andere Scouts decken den Rest ab.
    (Code, Screenshot, Messung) > Nacherzähler/Aggregatoren > anonyme Behauptungen.
    Engagement-Köder („🚨 BREAKING“, „Save this post“) nur als Hinweis nutzen,
    nie als Beleg.
-8. **Aufhören**, wenn das Budget verbraucht ist oder zwei Suchen in Folge nichts
+8. **Einzelbeitrag zitieren.** Bei Hacker News immer `news.ycombinator.com/item?id=<id>`
+   als Quelle nennen, nie nur den Such- oder API-Link.
+9. **Aufhören**, wenn das Budget verbraucht ist oder zwei Suchen in Folge nichts
    Neues bringen. Lieber 6 belegte Funde als 20 dünne.
 
 ## Ausgabe

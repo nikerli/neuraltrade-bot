@@ -18,5 +18,9 @@ Prüfe:
    sind im Report als solche gekennzeichnet.
 6. Keine Zahlen, Versionsnummern oder Namen, die in keiner Quelle stehen.
 
+Findest du bei der Nachprüfung zusätzliche Belege, die in keiner Findings-Datei stehen,
+schreibe sie (URL, Datum, Anriss) nach `research-agent/state/findings/<datum>-verifier.md` –
+das ist die einzige Datei, die du anlegen darfst.
+
 Antwort: nummerierte Mängelliste (Stelle im Report → Problem → Vorschlag:
 korrigieren / abschwächen / streichen) und eine Liste „bestätigt“.

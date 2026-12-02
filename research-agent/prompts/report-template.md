@@ -1,6 +1,8 @@
 # Report-Vorlage
 
 Sprache: Deutsch, klar und knapp. Jede Aussage mit Link. Keine Füllsätze.
+Jedes Thema nur an einer Stelle ausführen; andere Abschnitte verweisen darauf.
+Was nur Team/Enterprise betrifft, bekommt höchstens einen Satz (siehe `user_context`).
 
 ```markdown
 # Research-Report – KW <nn>, <Datum>
