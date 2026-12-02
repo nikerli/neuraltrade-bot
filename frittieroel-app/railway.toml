@@ -1,0 +1,24 @@
+# Railway-Konfiguration für die Frittieröl-Kontrolle
+#
+# Wichtig beim Einrichten in Railway:
+# - Liegt die App in einem Unterordner des Repositorys, im Service unter «Settings» das
+#   «Root Directory» auf diesen Ordner setzen (z.B. frittieroel-app) und den Pfad dieser
+#   Datei als «Config-as-code»-Pfad angeben (z.B. /frittieroel-app/railway.toml).
+#   Bietet Railway diese Einstellung nicht an, genügen im Service «Custom Start Command»
+#   (node server/server.js) und «Healthcheck Path» (/api/health) – siehe README.
+# - Ein Volume anhängen (z.B. Mount-Pfad /data); es wird automatisch erkannt.
+#   Ohne Volume gehen die Daten bei jedem Redeploy verloren.
+# - Die Variable ZUGANGSCODE setzen, sonst kann jede Person mit dem Link Daten sehen und ändern.
+# - Nur EINE Instanz (Replica) betreiben: Die Daten liegen in einer Datei, der Echtzeit-Abgleich
+#   läuft im Arbeitsspeicher dieser einen Instanz. (Mit angehängtem Volume lässt Railway ohnehin
+#   weder Replicas noch zwei gleichzeitig laufende Deployments zu.)
+# - Optional: die Variable RAILWAY_DEPLOYMENT_DRAINING_SECONDS=10 setzen. Dann erhält der Server
+#   bei einem Redeploy Zeit, sich sauber zu beenden (Standard: 0 Sekunden). Nötig ist das nicht:
+#   Jede Änderung wird vollständig auf das Volume geschrieben, bevor sie bestätigt wird.
+
+[deploy]
+startCommand = "node server/server.js"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 60
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10
