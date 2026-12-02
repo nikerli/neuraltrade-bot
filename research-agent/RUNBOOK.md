@@ -32,8 +32,15 @@ Arbeite alle Phasen der Reihe nach ab. Lies zuerst `config.yaml` und alles in `s
 
 - Heutiges Datum bestimmen (`date -u +%F`), Zeitraum = letzte 7 Tage
   (bzw. seit dem letzten Eintrag in `state/runs.md`, max. 14 Tage).
-- Existiert `state/plan.md` mit Status `in_progress` vom selben Datum, setze dort
-  fort (Wiederaufnahme statt Neustart). Sonst neu anlegen.
+- Existiert `state/plan.md` mit Status `in_progress` und ist höchstens 3 Tage alt,
+  **setze diesen Lauf fort statt neu zu beginnen**: vorhandene Findings und den
+  Entwurf weiterverwenden, keine Scouts neu starten, direkt bei der ersten offenen
+  Phase weitermachen (meist Abschnitt 6). Sonst neu anlegen.
+- **Sparsam mit dem Nutzungslimit umgehen.** Der erste Lauf (01.12.2026) hat mit
+  8 Subagenten das 5-Stunden-Limit des Kontos aufgebraucht und ist vor dem Abschluss
+  abgebrochen. Deshalb: Budget aus `config.yaml` einhalten, Zwischenstände höchstens
+  zweimal committen (nach den Scouts, nach dem Entwurf), Subagenten-Antworten kurz
+  halten, und nach dem Entwurf sofort pushen, damit nichts verloren geht.
 - `state/learnings.md` zuerst lesen – das sind deine eigenen Lehren aus früheren Läufen.
 
 ## 2. Planen (gründlich nachdenken, bevor du etwas startest)

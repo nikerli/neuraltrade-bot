@@ -28,12 +28,12 @@ tracks:
     frage: Was diskutieren Communities zu Algo-Trading-Bots, die für einen kleinen regelbasierten Bot relevant sind?
 
 budget:
-  scouts: 6                 # Standardanzahl paralleler Scouts
-  tool_calls_per_scout: 15  # Richtwert
-  max_followup_scouts: 3
+  scouts: 4                 # Standardanzahl paralleler Scouts (6 sprengten am 01.12. das Nutzungslimit)
+  tool_calls_per_scout: 10  # Richtwert
+  max_followup_scouts: 1
   quality_gate: 0.75        # Mindest-Gesamtnote des Judge
 
 hard_limits:                # vom Agenten NICHT änderbar
-  max_scouts: 10
-  max_tool_calls_per_scout: 30
-  max_total_agents_per_run: 16
+  max_scouts: 6
+  max_tool_calls_per_scout: 20
+  max_total_agents_per_run: 9
