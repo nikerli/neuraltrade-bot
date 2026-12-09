@@ -1,27 +1,37 @@
-# Plan – Lauf 2026-12-01
+# Plan – Lauf 2026-12-09
 
-Status: done
-Zeitraum: 2026-11-24 bis 2026-12-01 (erster Lauf, kein Vorgänger-Report, keine offenen Fäden)
+Status: in_progress
+Zeitraum: 2026-12-02 bis 2026-12-09 (letzter Lauf: Recherche-Stand 01.12.)
 
 ## Aktive Tracks
 claude-news, claude-praxis, agenten, stimmung (trading-bots deaktiviert)
 
-## Zugang
-- Reddit-API-Test: HTTP 401 Unauthorized → keine Zugangsdaten hinterlegt → Ersatzweg („Reddit eingeschränkt“).
-- X: WebSearch mit Domainfilter x.com/twitter.com.
+## Offene Fäden aus dem letzten Report
+- Sabotage-Thema: weitere Aussagen von Anthropic; Wiederholung der Framing-Studie
+- Presseberichte über verschobene Modell-Releases; Inhalt des 1.-Dezember-Eintrags auf anthropic.com/news
+- Kryptografie-Papers (GitHub-Repo anthropics/formal-math, ungeprüft)
+- Docs zu Skills over MCP und Hook `PreSkillShellCommand`
+- `/ship` auf Pro/Max?
+- Projects-Beta: Team-Umstellung ab 9. Dezember
 
-## Scouts (6, Budget je ~15 Tool-Aufrufe)
-1. `x-offiziell` – @AnthropicAI, @claudeai, @ClaudeDevs → findings/2026-12-01-1-x-offiziell.md
-2. `x-community` – Praktiker-Konten aus sources.md, Tipps/Workflows/Kritik → …-2-x-community.md
-3. `reddit-kern` – r/ClaudeAI, r/ClaudeCode, r/Anthropic (indirekt) → …-3-reddit-kern.md
-4. `reddit-umfeld` – r/AI_Agents, r/LLMDevs, r/LocalLLaMA (indirekt), Track agenten → …-4-reddit-umfeld.md
-5. `primaerquellen` – anthropic.com/news, Claude-Code-Changelog, Docs Release Notes, HN → …-5-primaerquellen.md
-6. `entdeckung` – neue Konten, X-Communities, Subreddits; Schreibweise/Existenz der Startliste prüfen → …-6-entdeckung.md
+## Zugang
+- Reddit-API-Test: HTTP 401 → keine Zugangsdaten → Ersatzweg (Newsletter), „Reddit eingeschränkt“.
+- X: nur WebSearch-Anrisse; x.com nicht abrufen (402).
+
+## Scouts (4, Richtwert 10 Tool-Aufrufe, Maximum 20) – Aufteilung nach learnings.md
+1. `offiziell` – platform/support Release Notes, claude.com/blog, Claude-Code-Changelog, anthropic.com/news + engineering, safeguards; X offiziell nur ergänzend → findings/2026-12-09-1-offiziell.md
+2. `praxis` – Praktiker (X-Suche gezielt, simonwillison.net, Blogs), Track claude-praxis → …-2-praxis.md
+3. `reddit-agenten` – The Daily Claude, Latent Space AINews; Tracks stimmung + agenten → …-3-reddit-agenten.md
+4. `hn-faeden` – Hacker News (Algolia) + offene Fäden aus dem letzten Report → …-4-hn-faeden.md
+Entdeckung: entfällt (nur monatlich). Agenten-Budget: 4 Scouts + Verifier + Judge = 6, max. 1 Follow-up.
+
+## Prüfung der Selbst-Updates vom 02.12.
+- Verifier legt Zusatzbelege als Findings-Datei ab? · HN mit Einzelbeitrag zitiert (Zitatgenauigkeit ≥ 0,85)? · Keine Wiederholungen (Nutzen ≥ 0,85)?
 
 ## Fortschritt
 - [x] Phase 1 Start, Reddit-Test
-- [x] Phase 4 Scouts
-- [x] Phase 5 Zusammenführen / Follow-ups
-- [x] Phase 6 Entwurf, Verifier, Judge
-- [x] Phase 7 Selbst-Update
-- [x] Phase 8 Commit & Push
+- [ ] Phase 4 Scouts
+- [ ] Phase 5 Zusammenführen
+- [ ] Phase 6 Entwurf, Verifier, Judge
+- [ ] Phase 7 Selbst-Update
+- [ ] Phase 8 Commit & Push
