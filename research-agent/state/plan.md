@@ -1,6 +1,6 @@
 # Plan – Lauf 2026-12-09
 
-Status: in_progress
+Status: done
 Zeitraum: 2026-12-02 bis 2026-12-09 (letzter Lauf: Recherche-Stand 01.12.)
 
 ## Aktive Tracks
@@ -30,8 +30,8 @@ Entdeckung: entfällt (nur monatlich). Agenten-Budget: 4 Scouts + Verifier + Jud
 
 ## Fortschritt
 - [x] Phase 1 Start, Reddit-Test
-- [ ] Phase 4 Scouts
-- [ ] Phase 5 Zusammenführen
-- [ ] Phase 6 Entwurf, Verifier, Judge
-- [ ] Phase 7 Selbst-Update
-- [ ] Phase 8 Commit & Push
+- [x] Phase 4 Scouts
+- [x] Phase 5 Zusammenführen
+- [x] Phase 6 Entwurf, Verifier, Judge
+- [x] Phase 7 Selbst-Update
+- [x] Phase 8 Commit & Push

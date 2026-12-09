@@ -24,7 +24,8 @@ Was, seit wann, für wen. Quelle: [offiziell](…) · Community-Reaktion: [Post]
 (Nur was mehrere unabhängige Stimmen zeigen; Einzelstimmen als solche kennzeichnen.)
 
 ## Unbestätigt / Gerüchte
-(Klar getrennt. Warum unsicher.)
+(Klar getrennt. Warum unsicher. Höchstens drei Punkte mit je einem Satz; Hype ohne
+Praxisbezug für den Nutzer weglassen.)
 
 ## Nächste Woche beobachten
 

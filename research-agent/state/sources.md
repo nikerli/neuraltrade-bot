@@ -1,32 +1,33 @@
 # Quellenregister
 
 Vom Agenten gepflegt (RUNBOOK 7.1). Status: `Aktiv` · `Probe` · `Ruhend`.
-Stand nach Lauf 2026-12-01: Schreibweise und Existenz aller X-Konten bestätigt (über Suchtreffer).
+Stand nach Lauf 2026-12-09 (X-Communities und nicht aufgeführte Konten wurden in diesem Lauf nicht geprüft). Seit 2026-12-01: Schreibweise und Existenz aller X-Konten bestätigt (über Suchtreffer).
 „Treffer 0“ heißt: über die Suche nichts im Zeitraum gefunden – nicht, dass nichts gepostet wurde.
 
 ## X – offizielle Konten
 | Quelle | Status | Läufe | Treffer | zuletzt nützlich | Notiz |
 |---|---|---|---|---|---|
-| @AnthropicAI | Probe | 1 | 1 | 2026-12-01 | Firmenkonto; Forschungs-Posts (Siren) |
-| @claudeai | Probe | 1 | 0 | – | Produktkonto; im Zeitraum kein Post gefunden (letzter 23.11.) |
-| @ClaudeDevs | Probe | 1 | 1 | 2026-12-01 | Entwickler-News, Claude Code; ergiebigstes offizielles Konto |
+| @AnthropicAI | Probe | 2 | 1 | 2026-12-01 | Firmenkonto; Forschungs-Posts (Siren) |
+| @claudeai | Probe | 2 | 0 | – | Produktkonto; im Zeitraum kein Post gefunden (letzter 23.11.) |
+| @ClaudeDevs | Probe | 2 | 1 | 2026-12-01 | Entwickler-News, Claude Code; ergiebigstes offizielles Konto |
 
 ## X – Praktiker & Beobachter
 | Quelle | Status | Läufe | Treffer | zuletzt nützlich | Notiz |
 |---|---|---|---|---|---|
-| @bcherny | Probe | 1 | 1 | 2026-12-01 | Claude Code; liefert Plan-/Verfügbarkeitsdetails |
-| @_catwu | Probe | 1 | 0 | – | Claude Code |
+| @bcherny | Probe | 2 | 1 | 2026-12-01 | Claude Code; liefert Plan-/Verfügbarkeitsdetails |
+| @_catwu | Probe | 2 | 0 | – | Claude Code |
 | @alexalbert__ | Probe | 1 | 0 | – | Anthropic DevRel |
 | @trq212 | Probe | 1 | 0 | – | hat Anthropic laut eigenem Post vom 24.10.2026 verlassen (nur Suchanriss) – als Claude-Code-Quelle wohl weniger ergiebig |
 | @btibor91 | Probe | 1 | 0 | – | Wochenrückblick OpenAI/Anthropic; über Suche nichts Datierbares, als Vollständigkeits-Check trotzdem behalten |
 | @testingcatalog | Probe | 1 | 0 | – | frühe Feature-Sichtungen (Gerüchte kennzeichnen) |
-| @simonw | Probe | 1 | 1 | 2026-12-01 | Treffer über den Blog simonwillison.net (voll lesbar), nicht über X |
-| @swyx | Probe | 1 | 0 | – | Agenten-Engineering |
-| @addyosmani | Probe | 1 | 1 | 2026-12-01 | Coding-Workflows; X-Artikel nur als Suchanriss lesbar |
-| @ClaudeCodeLog | Probe | 1 | 1 | 2026-12-01 | neu 2026-12-01; inoffizielles Changelog-Konto, immer gegen offiziellen Changelog prüfen |
-| @lydiahallie | Probe | 0 | 0 | – | neu 2026-12-01; Anthropic, Claude-Code-Tipps (Beleg nur 4 Wochen alt) |
-| @noahzweben | Probe | 0 | 0 | – | neu 2026-12-01; Claude-Code-PM laut Eigenangabe (Beleg nur 4 Wochen alt) |
-| @dani_avila7 | Probe | 1 | 0 | – | Claude-Code-Tipps |
+| @simonw | Aktiv | 2 | 2 | 2026-12-09 | Treffer über den Blog simonwillison.net (voll lesbar), nicht über X |
+| @swyx | Probe | 2 | 0 | – | Agenten-Engineering |
+| @addyosmani | Probe | 2 | 1 | 2026-12-01 | Coding-Workflows; X-Artikel nur als Suchanriss lesbar |
+| @ClaudeCodeLog | Aktiv | 2 | 2 | 2026-12-09 | neu 2026-12-01; inoffizielles Changelog-Konto, immer gegen offiziellen Changelog prüfen |
+| @lydiahallie | Probe | 1 | 0 | – | neu 2026-12-01; Anthropic, Claude-Code-Tipps (Beleg nur 4 Wochen alt) |
+| @noahzweben | Probe | 1 | 0 | – | neu 2026-12-01; Claude-Code-PM laut Eigenangabe (Beleg nur 4 Wochen alt) |
+| @adocomplete | Probe | 1 | 1 | 2026-12-09 | neu 2026-12-09; Serie „Advent of Claude 2026“ (täglich bis Ende Dezember); Suchmuster: `adocomplete "Advent of Claude 2026" Day` |
+| @dani_avila7 | Probe | 2 | 0 | – | Claude-Code-Tipps |
 
 ## X – Communities
 | Quelle | Status | Läufe | Treffer | zuletzt nützlich | Notiz |
@@ -40,12 +41,12 @@ Hinweis: Community-Seiten sind nicht abrufbar (HTTP 402). Bleibt das zwei weiter
 ## Reddit
 | Quelle | Status | Läufe | Treffer | zuletzt nützlich | Notiz |
 |---|---|---|---|---|---|
-| r/ClaudeAI | Probe | 1 | 1 | 2026-12-01 | Kern; nur indirekt über „The Daily Claude“ |
-| r/ClaudeCode | Probe | 1 | 1 | 2026-12-01 | Kern; nur indirekt über „The Daily Claude“ |
-| r/Anthropic | Probe | 1 | 0 | – | Kern; indirekt keine Treffer |
-| r/AI_Agents | Probe | 1 | 0 | – | Umfeld; nur Aggregator-Anrisse ohne Subreddit-Angabe |
-| r/LLMDevs | Probe | 1 | 0 | – | Umfeld; indirekt keine Treffer, Existenz in diesem Lauf nicht belegt |
-| r/LocalLLaMA | Probe | 1 | 1 | 2026-12-01 | Umfeld, Vergleiche; indirekt über Latent Space AINews |
+| r/ClaudeAI | Aktiv | 2 | 2 | 2026-12-09 | Kern; nur indirekt über „The Daily Claude“ |
+| r/ClaudeCode | Aktiv | 2 | 2 | 2026-12-09 | Kern; nur indirekt über „The Daily Claude“ |
+| r/Anthropic | Probe | 2 | 0 | – | Kern; indirekt keine Treffer |
+| r/AI_Agents | Probe | 2 | 0 | – | Umfeld; nur Aggregator-Anrisse ohne Subreddit-Angabe |
+| r/LLMDevs | Probe | 2 | 0 | – | Umfeld; indirekt keine Treffer, Existenz in diesem Lauf nicht belegt |
+| r/LocalLLaMA | Aktiv | 2 | 2 | 2026-12-09 | Umfeld, Vergleiche; indirekt über Latent Space AINews |
 
 ## Primärquellen zur Gegenprüfung
 | Quelle | Status | Notiz |
@@ -55,15 +56,18 @@ Hinweis: Community-Seiten sind nicht abrufbar (HTTP 402). Bleibt das zwei weiter
 | Claude-Docs Release Notes | Aktiv | API/Apps |
 | Hacker News (hn.algolia.com API) | Aktiv | Zweitmeinung, Diskussion; Item-API `…/api/v1/items/<id>` liefert Kommentare |
 | platform.claude.com/docs/en/release-notes/overview | Aktiv | neu 2026-12-01; API-Änderungen tagesgenau, ergiebigste offizielle Quelle des Laufs |
-| support.claude.com/en/articles/12138966-release-notes | Aktiv | neu 2026-12-01; App-Neuerungen tagesgenau |
-| claude.com/blog | Probe | neu 2026-12-01; datierter Index aller Produkt-Ankündigungen, guter Wochen-Einstieg |
+| claude.com/changelog | Aktiv | App-Neuerungen tagesgenau (support.claude.com/…/release-notes leitet seit 12/2026 hierher um); paginiert |
+| claude.com/blog | Aktiv | seit 2026-12-01, 2 nützliche Läufe; datierter Index aller Produkt-Ankündigungen, guter Wochen-Einstieg |
 | safeguards.anthropic.com | Probe | neu 2026-12-01; Sicherheits-Evaluationen (Siren) |
 | anthropic.com/engineering | Probe | neu 2026-12-01; selten, aber substanziell |
 
 ## Indirekte Wege (Newsletter / Aggregatoren – nie alleiniger Beleg)
 | Quelle | Status | Notiz |
 |---|---|---|
-| The Daily Claude – buttondown.com/thedailyclaude/archive/ | Probe | neu 2026-12-01; zitiert r/ClaudeAI- und r/ClaudeCode-Threads mit Titel, URL, Upvotes; etwa wöchentlich |
-| Latent Space AINews – latent.space | Probe | neu 2026-12-01; Reddit-Recap für r/LocalLLaMA |
-| simonwillison.net/tags/claude-code/ | Probe | neu 2026-12-01; voll lesbar, bessere Zitierquelle als X |
+| The Daily Claude – buttondown.com/thedailyclaude/archive/ | Aktiv | seit 2026-12-01, 2 nützliche Läufe; erscheint donnerstags; zitiert r/ClaudeAI- und r/ClaudeCode-Threads mit Titel, URL, Upvotes; etwa wöchentlich |
+| Latent Space AINews – latent.space | Aktiv | seit 2026-12-01, 2 nützliche Läufe; Reddit-Recap für r/LocalLLaMA, r/ClaudeCode, r/ChatGPTCoding plus Agenten-Messungen; Feed sehr lang (ein Abruf je 100.000 Zeichen) |
+| simonwillison.net/tags/claude-code/ | Aktiv | seit 2026-12-01, 2 nützliche Läufe (am 09.12. nur ein verlinktes Gist); voll lesbar, bessere Zitierquelle als X |
 | releases.sh/collections/coding-agents | Probe | neu 2026-12-01; KI-generierter Digest, nur als Wegweiser zu Changelogs |
+| claude.dev/blog | Probe | neu 2026-12-09; Anthropic-Entwicklerblog (Harness-Design, Code-Review) |
+| harness-engineering.fr/en/blog/ | Probe | neu 2026-12-09; tägliche kurze Claude-Code-Posts, bisher nur Übersicht gelesen – Einzelartikel prüfen |
+| hatchery.build/blog, ut-infraai.github.io | Probe | neu 2026-12-09; über HN gefunden, Messungen zu Agenten-Gedächtnis bzw. Harness-Sicherheit |
