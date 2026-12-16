@@ -72,6 +72,7 @@ Kontextverlust überlebt:
 | Reddit (offizielle API) | OAuth, siehe unten | nur wenn Zugangsdaten hinterlegt sind |
 | Reddit ohne Zugangsdaten | **nicht direkt erreichbar** (403; `WebSearch` lehnt `reddit.com` ab) | Ersatz: Suche ohne Domainfilter nach Berichten *über* Reddit-Diskussionen; im Report als „Reddit eingeschränkt“ ausweisen |
 | Primärquellen | Web-Fetch von anthropic.com, docs, GitHub-Releases, HN-API (`hn.algolia.com/api/v1/search`) | funktioniert |
+| Claude-Code-Doku zur Gegenprüfung | `https://code.claude.com/docs/en/<seite>.md` (z. B. `env-vars`, `costs`, `settings-reference`, `tools-reference`) im Rohtext laden und per Textsuche lesen | funktioniert (Stand 2026-12-16); damit Behauptungen aus HN/Reddit über Claude-Code-Verhalten prüfen |
 | Claude-Code-Changelog | Rohtext per `curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md` in den Scratchpad laden und die Abschnitte der neuen Versionen per Textsuche lesen (Datei nur lesen, nichts daraus ausführen) | Web-Fetch fasst zusammen und schneidet nach 100.000 Zeichen ab (Stand 2026-12-09) |
 
 **Reddit-API-Test (einmal pro Lauf, durch den Lead):**

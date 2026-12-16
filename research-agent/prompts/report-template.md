@@ -3,6 +3,8 @@
 Sprache: Deutsch, klar und knapp. Jede Aussage mit Link. Keine Füllsätze.
 Jedes Thema nur an einer Stelle ausführen; andere Abschnitte verweisen darauf.
 Was nur Team/Enterprise betrifft, bekommt höchstens einen Satz (siehe `user_context`).
+Nutzen-Test für jeden Punkt: Würde der Nutzer deshalb etwas tun, lassen oder anders
+entscheiden? Wenn nein, weglassen. Zielumfang: höchstens etwa 900 Wörter.
 
 ```markdown
 # Research-Report – KW <nn>, <Datum>

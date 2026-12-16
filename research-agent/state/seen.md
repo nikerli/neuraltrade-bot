@@ -24,3 +24,14 @@ Format: `Datum | Thema | Haupt-URL`. Einträge älter als 8 Wochen entfernen.
 2026-12-09 | Bitter lesson for agent memory; Agent harnesses need their eBPF | https://news.ycombinator.com/item?id=50779419
 2026-12-09 | Advent of Claude 2026 (worktree-Isolation, Remote Control) | https://x.com/adocomplete/status/2130352615968104923
 2026-12-09 | Claude Design eigenständig schließt 14.12.; Claude Science zieht um | https://claude.com/changelog
+2026-12-16 | Claude Code 2.1.341–2.1.348 (xargs-Regeln, CLAUDE_CONFIG_DIR, MEMORY.md, Fixes geplante Aufgaben) | https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md
+2026-12-16 | Auto-Compact nahe 400K offiziell (2.1.334) – Faden geschlossen | https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md
+2026-12-16 | Secrets in .claude/settings.local.json (Apiiro-Zahlen, Checks) | https://harness-engineering.fr/en/blog/claude-code-secret-leaks/
+2026-12-16 | AI Hulud (Hooks in .claude/settings.json); Vite-Backdoor CVE-2026-140097 | https://www.air.security/blog-posts/ai-hulud
+2026-12-16 | Rethinking Claude Code best practices (Lydia Hallie) | https://claude.dev/blog/rethinking-claude-code-best-practices/
+2026-12-16 | Hintergrund-Anfragen abschaltbar (Titel, Vorschläge, Recap); feedbackDrafts off – Faden geschlossen | https://code.claude.com/docs/en/env-vars
+2026-12-16 | Async Tools (Messages API); Sprachgespräche, MCP-Events, SSH-Sessions; Claude Design geschlossen | https://platform.claude.com/docs/en/release-notes/overview
+2026-12-16 | Kompaktier-Kostenmodell (sparkjoy); Issue #116934 (Kontextwachstum) | https://github.com/anthropics/claude-code/issues/116934
+2026-12-16 | Sicherheitsfilter-Fehlalarme (Kryptoanalyse, Kindle/DRM); Opus-5.5-Qualitätsklagen (Anekdoten) | https://www.esecurityplanet.com/artificial-intelligence/news-anthropic-claude-cryptanalysis-restrictions/
+2026-12-16 | Harness-Kosten (Vals), Prüfungen müssen scheitern können, SSD-Schreiblast | https://carteakey.dev/blog/auditing-my-fleet-for-ssd-wear/
+2026-12-16 | /ship auf Pro/Max – nach drei Läufen ohne Beleg geschlossen | https://claude.com/resources/articles/introducing-claude-ship
