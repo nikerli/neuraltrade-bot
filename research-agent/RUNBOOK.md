@@ -102,6 +102,9 @@ Den Token nie in Dateien schreiben. Kommt kein Token: Ersatzweg benutzen, nicht 
   `research-agent/prompts/scout.md` zu lesen und sich daran zu halten.
 - Scouts schreiben ihre Funde in `research-agent/state/findings/<datum>-<nr>-<name>.md`
   und geben dir nur Pfad + 5-Zeilen-Zusammenfassung zurück (kein „Stille-Post“-Verlust).
+- Weder du noch die Subagenten schicken Nachrichten an andere Sitzungen (kein
+  `send_message`): Jede solche Nachricht weckt eine fremde Sitzung und kostet Kontingent.
+  Das Ergebnis des Laufs steht im Report und in deiner Abschlussnachricht.
 - Fällt ein Scout aus oder liefert Dünnes: einmal gezielt nachstarten, mit dem, was fehlte.
 
 ## 5. Zusammenführen & Lücken schließen
