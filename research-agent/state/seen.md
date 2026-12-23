@@ -35,3 +35,14 @@ Format: `Datum | Thema | Haupt-URL`. Einträge älter als 8 Wochen entfernen.
 2026-12-16 | Sicherheitsfilter-Fehlalarme (Kryptoanalyse, Kindle/DRM); Opus-5.5-Qualitätsklagen (Anekdoten) | https://www.esecurityplanet.com/artificial-intelligence/news-anthropic-claude-cryptanalysis-restrictions/
 2026-12-16 | Harness-Kosten (Vals), Prüfungen müssen scheitern können, SSD-Schreiblast | https://carteakey.dev/blog/auditing-my-fleet-for-ssd-wear/
 2026-12-16 | /ship auf Pro/Max – nach drei Läufen ohne Beleg geschlossen | https://claude.com/resources/articles/introducing-claude-ship
+2026-12-23 | Opus 5.6 / Sonnet 5.6 (Standard in Claude Code 2.1.354, Effort/Auto-Compact nicht übernommen, Preise, Pflicht-Thinking) | https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6
+2026-12-23 | Modell-Fallback bei geflaggten Anfragen, Sitzung bleibt auf Fallback-Modell; Sperre LLM-Pretraining-Forschung (#DeClaude) | https://code.claude.com/docs/en/model-config.md
+2026-12-23 | Auto mode ab 16.02.2027: Mindestversion 2.1.345 – Faden geschlossen | https://claude.com/changelog/auto-mode-changes-february-16
+2026-12-23 | Repo-Hooks/Deny-Regeln in Cloud-Sitzungen nur bei genau einem Repository; nicht in Projekt-Threads | https://code.claude.com/docs/en/settings.md#settings-in-cloud-sessions
+2026-12-23 | Claude Code 2.1.349–2.1.357 (Datenverlust-Fixes, claude -p-Fixes, /usage-Anzeige, Sandbox) | https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md
+2026-12-23 | Datenaufbewahrung Opus 5.6 betrifft Pro/Max nicht | https://claude.com/changelog/claude-opus-5-6-data-retention
+2026-12-23 | Structured Outputs: schema_enforcement_failed | https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+2026-12-23 | Preisseite: Max 5x, Ultra 10x Pro – Faden geschlossen | https://claude.com/pricing
+2026-12-23 | Messungen: .env-Zugriff Opus 5.6, Ausnahme-Bitten, zu weite Allow-Regeln | https://github.com/Balistid/balistid-lab/tree/main/experiments/2026-12-22-agent-touch
+2026-12-23 | MCP-Events nur interaktiv/lokal – Faden geschlossen; Channels noch ungelesen | https://code.claude.com/docs/en/mcp.md
+2026-12-23 | Issue #116934 weiter offen (auch claude -p gemeldet) | https://github.com/anthropics/claude-code/issues/116934

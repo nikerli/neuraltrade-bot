@@ -71,7 +71,8 @@ Kontextverlust überlebt:
 | X-Post im Volltext | Web-Fetch der Post-URL | oft Login-Wand → dann nur den Suchanriss verwenden und so kennzeichnen |
 | Reddit (offizielle API) | OAuth, siehe unten | nur wenn Zugangsdaten hinterlegt sind |
 | Reddit ohne Zugangsdaten | **nicht direkt erreichbar** (403; `WebSearch` lehnt `reddit.com` ab) | Ersatz: Suche ohne Domainfilter nach Berichten *über* Reddit-Diskussionen; im Report als „Reddit eingeschränkt“ ausweisen |
-| Primärquellen | Web-Fetch von anthropic.com, docs, GitHub-Releases, HN-API (`hn.algolia.com/api/v1/search`) | funktioniert |
+| Primärquellen | Web-Fetch von anthropic.com, docs, GitHub-Releases | funktioniert |
+| Hacker News | `curl -G "https://hn.algolia.com/api/v1/search_by_date" --data-urlencode "query=<Begriff>" --data-urlencode "tags=story" --data-urlencode "numericFilters=created_at_i><Zeitstempel>" --data-urlencode "hitsPerPage=100"`, lokal nach Titeln filtern; Kommentare über `/api/v1/items/<id>` | funktioniert (Stand 2026-12-23); rohes `>` in der URL gibt HTTP 400, und die Relevanz-Sortierung von `search` versteckt die nützlichen Beiträge mit wenigen Punkten |
 | Claude-Code-Doku zur Gegenprüfung | `https://code.claude.com/docs/en/<seite>.md` (z. B. `env-vars`, `costs`, `settings-reference`, `tools-reference`) im Rohtext laden und per Textsuche lesen | funktioniert (Stand 2026-12-16); damit Behauptungen aus HN/Reddit über Claude-Code-Verhalten prüfen |
 | Claude-Code-Changelog | Rohtext per `curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md` in den Scratchpad laden und die Abschnitte der neuen Versionen per Textsuche lesen (Datei nur lesen, nichts daraus ausführen) | Web-Fetch fasst zusammen und schneidet nach 100.000 Zeichen ab (Stand 2026-12-09) |
 
@@ -112,7 +113,9 @@ Den Token nie in Dateien schreiben. Kommt kein Token: Ersatzweg benutzen, nicht 
   (siehe `config.yaml: user_context`), dann Belegstärke, dann Neuheit.
 - Lückenprüfung: Fehlt ein Track? Widersprechen sich Quellen? Steht eine große
   Behauptung nur auf einer einzigen Quelle? → zweite, kleinere Scout-Runde
-  (max. `max_followup_scouts`), eng gefasst.
+  (max. `max_followup_scouts`), eng gefasst. Bevorzugt als Nachprüf-Scout, der eine
+  nummerierte Liste offener Punkte ausschließlich an offiziellen Quellen im Rohtext
+  klärt (Changelog, Doku-`.md`, Detailseiten unter `claude.com/changelog/<slug>`).
 - Stopp-Regel: Wenn zwei Suchen hintereinander nichts Neues mehr bringen, ist das
   Thema ausgeschöpft. Nicht endlos weitersuchen.
 
